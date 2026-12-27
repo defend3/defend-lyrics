@@ -27,7 +27,9 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Has the version in it, so a newer one can tell it's replacing an older one.
-const TITLE: &str = concat!("defend lyrics ", env!("CARGO_PKG_VERSION"));
+const TITLE: &str = "defend lyrics";
+/// A mark on its windows, by which another copy tells whether this is the same version.
+const VERSION: &str = concat!("defend lyrics ", env!("CARGO_PKG_VERSION"));
 const TRAY: u32 = WM_APP + 1;
 const CLIP_READY: u32 = WM_APP + 2;
 const SETTINGS: u32 = WM_APP + 3;
@@ -108,7 +110,31 @@ impl Surface {
         unsafe {
             let ex = ex | WS_EX_LAYERED;
             let hwnd = CreateWindowExW(ex, w!("DefendLyrics"), &HSTRING::from(TITLE), style, 0, 0, 1, 1, None, None, Some(GetModuleHandleW(None)?.into()), None)?;
+            let _ = SetPropW(hwnd, &HSTRING::from(VERSION), Some(HANDLE(1 as _)));
             Ok(Self { hwnd, painter: Painter::new(font, gpu)?, at: (0, 0), shown: 0.0, through: None })
+        }
+    }
+
+    /// On top of everything, or right behind another window.
+    fn order(&self, behind: Option<HWND>) {
+        unsafe {
+            let on_top = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
+            // The lyrics and the island both go there, so one of them is right behind and the other after that
+            let placed = |h: HWND| {
+                let next = GetWindow(h, GW_HWNDNEXT);
+                next.as_ref().is_ok_and(|n| *n == self.hwnd) || next.and_then(|n| GetWindow(n, GW_HWNDNEXT)).is_ok_and(|n| n == self.hwnd)
+            };
+            if !IsWindowVisible(self.hwnd).as_bool() || behind.map_or(on_top, |h| !on_top && placed(h)) {
+                return;
+            }
+            let put = |after| drop(SetWindowPos(self.hwnd, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE));
+            match behind {
+                None => put(HWND_TOPMOST),
+                Some(h) => {
+                    put(HWND_NOTOPMOST);
+                    put(h);
+                }
+            }
         }
     }
 
@@ -259,7 +285,7 @@ pub struct App {
     /// The settings window.
     third: Surface,
     prefs: Prefs,
-    /// The settings window is kept in front of the lyrics.
+    /// The settings are being used, with the lyrics behind them.
     raised: bool,
     /// The mouse, whether anything was moving, and when, as the settings were last drawn.
     prefs_seen: ((i32, i32), bool, Instant),
@@ -339,10 +365,8 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
         let mut _once = CreateMutexW(None, true, w!("defend-lyrics-running"))?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
             let Ok(h) = FindWindowW(w!("DefendLyrics"), None) else { return Ok(()) };
-            let mut title = [0u16; 64];
-            let n = GetWindowTextW(h, &mut title) as usize;
             let here = demo || setup::installed();
-            if String::from_utf16_lossy(&title[..n]) == TITLE && here {
+            if !GetPropW(h, &HSTRING::from(VERSION)).is_invalid() && here {
                 // Running it again opens the settings of the one that's running
                 let mut id = 0;
                 GetWindowThreadProcessId(h, Some(&mut id));
@@ -717,7 +741,16 @@ impl App {
         if self.hindsight.1.elapsed() > Duration::from_secs(3) {
             self.hindsight = (hindsight::running().is_some(), Instant::now());
         }
-        // The settings window is in front of the rest
+        // The settings are an ordinary window, that other windows can cover. While they're used, the lyrics
+        // and the island go behind them, rather than them on top of everything.
+        let front = self.prefs.open && unsafe { GetForegroundWindow() } == self.third.hwnd;
+        if front && !self.raised {
+            let _ = unsafe { SetWindowPos(self.third.hwnd, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+        }
+        self.raised = front;
+        let behind = self.raised.then_some(self.third.hwnd);
+        self.main.order(behind);
+        self.top.order(behind);
         let covered = self.prefs.open && self.raised && self.prefs.mouse.is_some_and(|(x, y)| Rect::new(0.0, 0.0, prefs::SIZE.0, prefs::SIZE.1).has(x, y)) && !self.drag.as_ref().is_some_and(|d| d.what == Thing::Lyrics);
         let (early, gpu) = (self.early(), self.settings.gpu);
         for p in [&mut self.main.painter, &mut self.top.painter, &mut self.third.painter] {
@@ -1141,13 +1174,6 @@ impl App {
             if third.painter.end() {
                 third.painter.trim_corners(16.0);
                 third.show();
-                // In front of the lyrics while it's being used, and an ordinary window otherwise
-                let front = unsafe { GetForegroundWindow() } == third.hwnd;
-                if front != self.raised {
-                    self.raised = front;
-                    let over = if front { HWND_TOPMOST } else { HWND_NOTOPMOST };
-                    let _ = unsafe { SetWindowPos(third.hwnd, Some(over), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
-                }
             } else if let Ok(new) = Painter::new("", self.settings.gpu) {
                 self.third.painter = new;
             }
@@ -1326,7 +1352,7 @@ impl App {
                         set(Key::Case, "Letter Case", "For all text: lyrics, titles and this window."),
                         set(Key::Trim, "Hide Featured Artists", "Leaves (feat. …) and (ft. …) out of song titles."),
                         row(Key::ResetAll, "All Settings", "Puts every setting back, places and sizes included.", Control::Button("Reset All")),
-                        row(Key::Quit, "Quit", concat!("defend lyrics ", env!("CARGO_PKG_VERSION"), ". Closing this window keeps it running on the taskbar."), Control::Button("Quit")),
+                        row(Key::Quit, "Quit", "Closing this window keeps it running on the taskbar.", Control::Button("Quit")),
                     ]),
                 ]
             }
