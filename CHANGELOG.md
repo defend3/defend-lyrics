@@ -1,5 +1,10 @@
 # Changes
 
+## 2.1.7
+- Long lines on the island start with their first word fully shown, and end with their last
+- Lines on the island are in place in time for their first word
+- The line that leaves no longer jumps sideways when a shorter one follows
+
 ## 2.1.6
 - Clips get their lyrics about twice as fast
 - The island shows how far a clip is, and says when it's ready to watch

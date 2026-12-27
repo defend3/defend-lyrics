@@ -106,7 +106,7 @@ pub struct Light {
     pub dim: f32,
     /// A dark edge, for text without anything behind it.
     pub shadow: bool,
-    /// The line fades out at both ends of this stretch: its left side and width.
+    /// The line fades out at the ends of this stretch where it goes on past them: its left side and width.
     pub window: Option<(f32, f32)>,
     /// How strongly words rise and held letters glow, and whether held letters swell.
     pub lift: f32,
@@ -611,7 +611,12 @@ impl Painter {
             let shade = |px: f32| dim + (bright - dim) * (1.0 - ((px - from) / edge).clamp(0.0, 1.0));
             let brush = match l.window {
                 None => self.strip(from, edge, 24, |k| shade(from + k * edge) * l.opacity),
-                Some((wx, ww)) => self.strip(wx, ww, 300, |k| shade(wx + k * ww) * l.opacity * (k * ww / size).min((1.0 - k) * ww / size).min(1.0)),
+                Some((wx, ww)) => {
+                    // An end only fades when there's more of the line past it, so the first word and the last are whole
+                    let (before, after) = (((wx - x) / size).clamp(0.0, 1.0), ((x + laid.width - wx - ww) / size).clamp(0.0, 1.0));
+                    let soft = |more: f32, room: f32| 1.0 - more * (1.0 - (room / size).min(1.0));
+                    self.strip(wx, ww, 300, |k| shade(wx + k * ww) * l.opacity * soft(before, k * ww).min(soft(after, (1.0 - k) * ww)))
+                }
             };
             let Some(brush) = brush else { break };
 

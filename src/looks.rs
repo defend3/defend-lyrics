@@ -223,6 +223,9 @@ struct ListRow {
     laid: Option<Laid>,
 }
 
+/// A line on its own comes in this long before it's sung, so it's in place for its first word.
+const EARLY: f64 = 0.3;
+
 /// Lines that follow the song. A line that's been sung lifts away and fades.
 #[derive(Default)]
 pub struct List {
@@ -289,7 +292,7 @@ impl List {
             let length = s.now.map_or(0.0, |n| n.song.duration).max(1.0);
             At::Line(if look.auto_scroll { (s.time / length * l.lines.len() as f64) as usize } else { 0 })
         } else {
-            at(&l.lines, s.time + if st.single { 0.0 } else { look.lead as f64 })
+            at(&l.lines, s.time + if st.single { EARLY } else { look.lead as f64 })
         };
         let last = self.rows.len().saturating_sub(1);
         let (active, on, pause) = match place {
@@ -841,9 +844,9 @@ impl Island {
         self.top = if self.docked { 8.0 } else { look.gap.clamp(0.0, 40.0) };
         let (docked, card) = (self.docked, !self.docked && look.style == IslandStyle::Card);
         // Small, it shows the line being sung, and the song's name in between
-        let line = s.synced().and_then(|l| match at(&l.lines, s.time) {
+        let line = s.synced().and_then(|l| match at(&l.lines, s.time + EARLY) {
             At::Line(i) => Some((l, i)),
-            At::After(i) if s.time >= l.lines[i].start && s.time < l.lines[i].end + 2.0 => Some((l, i)),
+            At::After(i) if s.time + EARLY >= l.lines[i].start && s.time < l.lines[i].end + 2.0 => Some((l, i)),
             _ => None,
         });
         let line = line.filter(|_| s.playing() && look.shows == Shows::Lyrics && self.notice.is_none());
@@ -942,8 +945,8 @@ impl Island {
             if self.lyric > 0.01 && line.is_some() {
                 // The list's own width stays put while the island changes size around it
                 let room = widest;
-                let x = if text_w < area.w + 1.0 && !card { area.x + (area.w - text_w.min(area.w)) / 2.0 } else { area.x };
-                let st = Style { look: s.o, area: Rect::new(x, area.y, room.min(area.w.max(text_w.min(room))), 70.0), size, align: 0.0, anchor: line_y, ahead: 0, gap: 40.0, shadow: false, open: true, single: true };
+                let (x, align) = if card { (area.x, 0.0) } else { (area.x + (area.w - room) / 2.0, 0.5) };
+                let st = Style { look: s.o, area: Rect::new(x, area.y, room + 1.0, 70.0), size, align, anchor: line_y, ahead: 0, gap: if card { 40.0 } else { 20.0 }, shadow: false, open: true, single: true };
                 moving |= self.list.draw(p, &st, s);
             }
             let a = closed * (1.0 - self.lyric) * if bare { e } else { 1.0 };
