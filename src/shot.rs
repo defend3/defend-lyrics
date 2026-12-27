@@ -1,0 +1,88 @@
+//! Draws the demo song to a picture, to check the looks without a screen:
+//! `--shot out.png floating|glass|panel|island|open 10.5` and `--clip out.png 20`.
+use crate::draw::Painter;
+use crate::hindsight::{self, Tape};
+use crate::settings::{Look, Settings};
+use crate::looks::{self, Backdrop, Island, List, Scene};
+use crate::demo;
+use crate::lyrics::sources::{self, Meta};
+use crate::lyrics::{whole_line, Timing};
+use anyhow::{Context, Result};
+use std::path::Path;
+use std::sync::Arc;
+
+pub fn take(args: &[String]) -> Result<()> {
+    let [out, look, at] = args else { anyhow::bail!("--shot out.png look seconds") };
+    let at: f64 = at.parse()?;
+    let mut p = Painter::new("", false)?;
+    p.scale = std::env::var("SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
+    let art = Arc::new(demo::art());
+    let mut set = Settings::default();
+    if let Some(j) = std::env::var_os("SET") {
+        set = serde_json::from_slice(&std::fs::read(j)?)?;
+    }
+    let mut lyrics = demo::lyrics();
+    if std::env::var_os("LINE").is_some() {
+        lyrics.lines = lyrics.lines.iter().map(|l| whole_line(&l.text(), l.start, l.end)).collect();
+        lyrics.timing = Timing::Line;
+    }
+    p.case = set.case;
+    let (mut list, mut back, mut island) = (List::default(), Backdrop::default(), Island::default());
+    island.hovered = matches!(look.as_str(), "open" | "dockopen");
+    island.docked = look.starts_with("dock");
+    island.lyrics_open = true;
+    island.mouse = Some((230.0, 160.0));
+    let (w, h) = match look.as_str() {
+        "glass" => (Look::Glass.shape().w, Look::Glass.shape().h),
+        "panel" => (std::env::var("WIDE").ok().and_then(|w| w.parse().ok()).unwrap_or(Look::Panel.shape().w), Look::Panel.shape().h),
+        "floating" => (Look::Floating.shape().w, Look::Floating.shape().h),
+        _ => looks::ISLAND,
+    };
+    let mouse = std::env::var("MOUSE").ok().and_then(|m| m.split_once(',').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))));
+    let start = std::time::Instant::now();
+    for i in 0..=90 {
+        let time = at - (90 - i) as f64 / 60.0;
+        let now = demo::now(time);
+        let s = Scene { now: Some(&now), time, lyrics: Some(&lyrics), lyrics_id: 1, searching: false, failed: false, art: Some(&art), o: &set.overlay_look, i: &set.island_look, trim: true, mouse, dt: 1.0 / 60.0, clock: time as f32 };
+        back.advance(&s, &set.motion);
+        p.begin(w, h)?;
+        match look.as_str() {
+            "glass" => looks::glass(&mut p, &mut list, &back, &s, w),
+            "panel" => looks::panel(&mut p, &mut list, &back, &s, w, h),
+            "floating" => looks::floating(&mut p, &mut list, &back, &s, w, h),
+            _ => island.draw(&mut p, &back, &s),
+        };
+        anyhow::ensure!(p.end());
+    }
+    let each = start.elapsed().as_secs_f64() * 1000.0 / 91.0;
+    std::fs::write(Path::new(out).with_extension("txt"), format!("{each:.2} ms a picture"))?;
+    let (_, w, h) = p.dc().context("nothing drawn")?;
+    let mut e = png::Encoder::new(std::fs::File::create(out)?, w as u32, h as u32);
+    e.set_color(png::ColorType::Rgba);
+    e.set_depth(png::BitDepth::Eight);
+    e.write_header()?.write_image_data(&p.rgba())?;
+    Ok(())
+}
+
+/// `--find title artist seconds out.txt`: what the app's own search finds.
+pub fn find(args: &[String]) -> Result<()> {
+    let [title, artist, length, out] = args else { anyhow::bail!("--find title artist seconds out.txt") };
+    let song = Meta { title: title.clone(), artist: artist.clone(), album: String::new(), duration: length.parse()? };
+    let found = sources::search(&song, &[], |_| {});
+    let what = found.lyrics.map(|l| format!("{:?}, {} lines, {}", l.timing, l.lines.len(), l.credit));
+    let page = sources::get("https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/README.md", &[]).map(|p| p.map(|p| p.len()));
+    std::fs::write(out, format!("{what:?} failed: {}\nsecure page: {page:?}", found.failed))?;
+    Ok(())
+}
+
+pub fn clip(args: &[String]) -> Result<()> {
+    let [out, length] = args else { anyhow::bail!("--clip out.png seconds") };
+    let length: f64 = length.parse()?;
+    let mut tape = Tape::default();
+    tape.lyrics.insert("demo".into(), Arc::new(demo::lyrics()));
+    for i in 0..(length * 2.0) as i32 + 8 {
+        tape.history.note(1000.0 + i as f64 / 2.0, "demo", i as f64 / 2.0, true);
+    }
+    hindsight::picture(&tape, &Default::default(), Default::default(), 1000.0 + length, length, Path::new(out))?;
+    Ok(())
+}

@@ -1,0 +1,83 @@
+<p align="center"><img src="docs/hero.png" alt="defend lyrics: word-by-word Spotify lyrics over your games"></p>
+
+<p align="center">
+  <a href="https://github.com/defend3/defend-lyrics/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/defend3/defend-lyrics?label=download&style=for-the-badge&color=6d4aff"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%26%2011-3a2a5e?style=for-the-badge">
+  <a href="LICENSE"><img alt="AGPL-3.0" src="https://img.shields.io/badge/licence-AGPL--3.0-3a2a5e?style=for-the-badge"></a>
+</p>
+
+Spotify lyrics that light up word by word, on top of whatever you're playing. A small Windows app in Rust that works with Spotify Free and Premium, and gets along with [Hindsight](https://github.com/surfzz/hindsight).
+
+## Install
+
+1. Download **`defend-lyrics.exe`** from the [latest release](https://github.com/defend3/defend-lyrics/releases/latest).
+2. Open it. It installs itself for your account, adds a Start menu entry and starts. No admin rights needed.
+3. Play something in the Spotify desktop app.
+
+The app isn't signed, so Windows may warn you: **More info → Run anyway**. Opening a newer version updates it and keeps your settings. Remove it like any other app, under **Settings → Apps → Installed apps**.
+
+> [!NOTE]
+> It only shows while Hindsight is open. Don't use Hindsight? Turn off **Hindsight → Only While Hindsight Is Open** in its settings.
+
+## Lyrics overlay
+
+<img src="docs/overlay.png" alt="The panel, glass bar and floating text">
+
+A panel, a glass bar or floating text, over any game that runs in a window or borderless.
+
+- **Drag** it anywhere, pull an **edge** to resize it, or a **corner** to make the words bigger too
+- **Click a line** to play from there, and **scroll** to reach the others
+- Held notes swell and glow, duets sit on both sides, and long lines always wrap
+- **Lock in Place** lets clicks through to the game
+
+## Dynamic island
+
+<img src="docs/island.png" alt="The island closed, and open with its controls">
+
+The line being sung, at the top of your screen. Point at it for the cover, seek bar, shuffle, repeat and volume. Long lines slide through, so it never changes size.
+
+## Make it yours
+
+<img src="docs/settings.png" alt="The settings window">
+
+Colours come from the album cover, and nearly everything can be changed: fonts, letter case, spacing, brightness, word effects, backgrounds, corners, timing for all songs or just one, and which lyrics sources are used. There are no keyboard shortcuts to clash with your games.
+
+## With Hindsight
+
+- When Hindsight's own island is on, this one sits under it and only adds what it lacks: lyrics, shuffle, repeat and volume.
+- Each clip you save gets a see-through lyrics animation in `Videos\defend lyrics`, already in time with it. Add it over the clip in Hindsight's editor, starting where the clip starts. For clips over 3 minutes it covers the last 3.
+
+Hindsight records just the game's window by default, so lyrics on screen aren't in the video. That's what the animation is for.
+
+## Where lyrics come from
+
+The best timing wins: [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db), [lrc.red](https://lrc.red), [Unison](https://unison.betterlyrics.org), [LyricsPlus](https://github.com/ibratabian17/lyricsplus), Deezer and KuGou through [lrcmux](https://lrcmux.dev), and [LRCLIB](https://lrclib.net).
+
+To find lyrics, the song's title, artist, album and length go to those sites. Nothing else leaves your PC, there's no account and no tracking. The app also listens on `127.0.0.1:47835`, where only Spotify's own page can connect: the **defend** extension for [Spicetify](https://spicetify.app) (1.3.0 or later) can send it Spotify's own lyrics and romanization. It isn't needed.
+
+## Good to know
+
+- Exclusive fullscreen covers every overlay. Use borderless.
+- Without the extension, the volume slider is Spotify's in Windows' mixer, so it also changes how loud it is in recordings.
+- Lyrics without timing only show in the panel.
+
+## Build
+
+With [Rust](https://rustup.rs) on Windows:
+
+```
+cargo build --release
+```
+
+On Linux, `./build.sh` makes the same exe with mingw-w64 and the Rust source. `cargo test` runs the tests, and `defend-lyrics.exe --demo` plays a made-up song without Spotify.
+
+## Credits
+
+- Lyrics sources adapted from [Word Sync for Spicy Lyrics](https://github.com/a5phalt/spicy-lyrics-word-sync) by a5phalt
+- Bloom animation from [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) by Spikerko
+- Moving background ported from [Kawarp](https://github.com/better-lyrics/kawarp) by Better Lyrics ([MIT](KAWARP-LICENSE))
+- [Inter](https://rsms.me/inter/) by Rasmus Andersson ([OFL](assets/INTER-LICENSE))
+
+Not affiliated with any of them, Spotify or Hindsight. Nothing of Hindsight's is included or changed. Lyrics belong to their songwriters and publishers. The song in the pictures is made up.
+
+[AGPL-3.0](LICENSE)
