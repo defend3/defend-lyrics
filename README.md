@@ -47,13 +47,29 @@ Colours come from the album cover, and nearly everything can be changed: fonts, 
 - When Hindsight's own island is on, this one sits under it and only adds what it lacks: lyrics, shuffle, repeat and volume.
 - Hindsight records the game without what's over it, so the lyrics overlay and the island are added to each clip a few seconds after you save it, where they were on your screen. The clip as it was is kept in `Videos\defend lyrics\Originals`. This uses the FFmpeg that Hindsight comes with. A separate copy, or a see-through animation to add by hand, are there as options.
 
-Hindsight records just the game's window by default, so lyrics on screen aren't in the video. That's what the animation is for.
 
 ## Where lyrics come from
 
 The best timing wins: [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db), [lrc.red](https://lrc.red), [Unison](https://unison.betterlyrics.org), [LyricsPlus](https://github.com/ibratabian17/lyricsplus), Deezer and KuGou through [lrcmux](https://lrcmux.dev), and [LRCLIB](https://lrclib.net).
 
-To find lyrics, the song's title, artist, album and length go to those sites. Nothing else leaves your PC, there's no account and no tracking. The app also listens on `127.0.0.1:47835`, where only Spotify's own page can connect: the **defend** extension for [Spicetify](https://spicetify.app) (1.3.0 or later) can send it Spotify's own lyrics and romanization. It isn't needed.
+To find lyrics, the song's title, artist, album and length go to those sites. Nothing else leaves your PC, there's no account and no tracking. The app also listens on `127.0.0.1:47835`, where only Spotify's own page can connect: the [defend extension](#defend-the-spicetify-extension) can send it lyrics and press Spotify's buttons.
+
+## defend, the Spicetify extension
+
+The same word-by-word lyrics inside Spotify itself. It works by itself, and the app isn't needed for it, or the other way round. Together, the app gets the next song's lyrics ahead of time, Spotify's own lyrics and romanization.
+
+1. Install [Spicetify](https://spicetify.app). Turn off Spicy Lyrics and Word Sync if you have them, as they add the same page.
+2. Open PowerShell and paste this:
+
+```powershell
+$to = "$env:APPDATA\spicetify\Extensions"
+New-Item -ItemType Directory -Force $to | Out-Null
+Invoke-WebRequest https://raw.githubusercontent.com/defend3/defend-lyrics/main/spicetify/dist/defend.js -OutFile "$to\defend.js"
+spicetify config extensions defend.js
+spicetify apply
+```
+
+The same lines update it. More about it, and its source, are in [`spicetify`](spicetify).
 
 ## Good to know
 

@@ -1,0 +1,1471 @@
+/* ── Settings Panel — reads chrome tokens from the modal scope ────── */
+sl-generic-modal.SpicyLyricsModal .sl-modal-overlay {
+  /* Search field. Shared with the Lyrics Manager's search bar, so anything
+     specific to the settings sidebar lives under .sl-sp-sidebar below. */
+  .sl-sp-search-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    background: var(--accent-tint-bg);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+    border-radius: var(--radius-sm);
+    padding: 0 10px;
+    height: var(--tap-min);
+    transition:
+      box-shadow var(--dur-fast) var(--ease-standard),
+      background var(--dur-fast) var(--ease-standard);
+
+    &:hover {
+      background: var(--accent-tint-bg-hover);
+    }
+
+    &:focus-within {
+      background: var(--accent-tint-bg-hover);
+      box-shadow: inset 0 0 0 1px var(--hairline-strong);
+    }
+
+    .sl-sp-search-icon {
+      color: var(--color-text-tertiary);
+      flex-shrink: 0;
+    }
+
+    .sl-sp-search {
+      flex: 1;
+      background: none;
+      border: none;
+      outline: none;
+      -webkit-appearance: none;
+      appearance: none;
+      color: var(--color-text-primary);
+      font-size: var(--text-body-size) !important;
+      font-weight: var(--w-regular);
+      min-width: 0;
+
+      &::placeholder {
+        color: var(--color-text-secondary);
+      }
+
+      /* The clear button below replaces the native one. */
+      &::-webkit-search-cancel-button {
+        -webkit-appearance: none;
+        display: none;
+      }
+    }
+
+    .sl-sp-search-clear {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      color: var(--color-text-tertiary);
+      flex-shrink: 0;
+      transition: color var(--dur-fast) var(--ease-standard);
+
+      &:hover {
+        color: var(--color-text-secondary);
+      }
+    }
+  }
+
+  /* ── Frame ──────────────────────────────────────────────────────────────
+     A fixed-size window, so switching tabs never resizes it. The panel draws
+     its own header, so the modal's is hidden and its main section hands the
+     full height to the panel; only the right-hand pane scrolls. */
+  .slmodal-settingsPanel > div {
+    width: min(940px, 94vw);
+    height: min(700px, 88vh);
+  }
+
+  .slmodal-settingsPanel .sl-modal-header {
+    display: none;
+  }
+
+  .slmodal-settingsPanel .sl-modal-main-section {
+    flex: 1;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .slmodal-settingsPanel .sl-modal-content,
+  .slmodal-settingsPanel .sl-sp-page {
+    height: 100%;
+  }
+
+  .sl-sp {
+    display: grid;
+    grid-template-columns: 216px minmax(0, 1fr);
+    height: 100%;
+  }
+
+  /* ── Sidebar ────────────────────────────────────────────────────────────
+     A heavier, flat tint than the pane: structure, not a surface to read.
+     No backdrop-filter — the main section is transformed, so a blur in here
+     would have nothing to sample. Only the corners it shares with the modal
+     are rounded. */
+  .sl-sp-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-height: 0;
+    padding: 22px 12px var(--space-4);
+    overflow-y: auto;
+    background: color-mix(in oklab, var(--sl-sp-field-deep, #000) 42%, transparent);
+    box-shadow: inset -1px 0 0 var(--hairline);
+    border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+
+    .sl-sp-search-wrap {
+      flex: none;
+      height: 34px;
+    }
+  }
+
+  .sl-sp-brand {
+    padding: 0 10px;
+  }
+
+  .sl-sp-title {
+    margin: 0;
+    font-size: 1.5rem !important;
+    font-weight: var(--w-bold);
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    color: var(--color-text-primary);
+  }
+
+  .sl-sp-tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  /* Selection swaps instantly — tabs are pressed too often for the
+     highlight to travel. The press itself still answers at once. */
+  .sl-sp-tab {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--color-text-secondary);
+    font-size: var(--text-body-size) !important;
+    font-weight: var(--w-medium);
+    text-align: left;
+    cursor: pointer;
+    outline: none;
+    transition:
+      background-color var(--dur-fast) ease,
+      color var(--dur-fast) ease,
+      opacity var(--dur-fast) ease,
+      transform 0.12s var(--ease-out);
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: var(--accent-tint-bg);
+        color: var(--color-text-primary);
+      }
+    }
+
+    &:active {
+      transform: scale(0.98);
+    }
+
+    &:focus-visible {
+      box-shadow: inset 0 0 0 1.5px var(--hairline-strong);
+    }
+
+    &[data-active] {
+      background: var(--accent-tint-bg-hover);
+      color: var(--color-text-primary);
+    }
+
+    /* While searching: a section with no hits steps back, but stays clickable. */
+    &[data-empty] {
+      opacity: 0.45;
+    }
+  }
+
+
+  .sl-sp-tab-icon {
+    display: flex;
+    flex-shrink: 0;
+  }
+
+  .sl-sp-tab-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sl-sp-tab-count {
+    flex-shrink: 0;
+    min-width: 20px;
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-tint-bg-hover);
+    color: var(--color-text-primary);
+    font-size: var(--text-footnote-size) !important;
+    font-weight: var(--w-semibold);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  /* ── Pane ─────────────────────────────────────────────────────────────── */
+  .sl-sp-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* No divider at rest; a hairline appears once content scrolls beneath. */
+  .sl-sp-pane-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 34px;
+    padding: 22px 18px 14px 32px;
+    box-shadow: inset 0 -1px 0 transparent;
+    transition: box-shadow var(--dur-fast) ease;
+
+    &[data-scrolled] {
+      box-shadow: inset 0 -1px 0 var(--hairline);
+    }
+  }
+
+  .sl-sp-pane-title {
+    margin: 0;
+    font-size: 1.5rem !important;
+    font-weight: var(--w-bold);
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    color: var(--color-text-primary);
+  }
+
+  .sl-sp-pane-count {
+    color: var(--color-text-secondary);
+    font-size: var(--text-caption-size) !important;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sl-sp-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    margin-left: auto;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--accent-tint-bg);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-fast) ease,
+      color var(--dur-fast) ease,
+      transform 0.12s var(--ease-out),
+      opacity 0.18s var(--ease-out);
+
+    &:hover {
+      background: var(--accent-tint-bg-hover);
+      color: var(--color-text-primary);
+    }
+
+    &:active {
+      transform: scale(0.94);
+    }
+  }
+
+  .sl-sp-pane-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--space-2) 32px 32px;
+  }
+
+  /* Only a pointer-driven tab change fades; see `instant` in index.tsx. */
+  .sl-sp-pane-body:not([data-instant]) {
+    animation: sl-sp-pane-in 0.14s var(--ease-out) both;
+  }
+
+  .sl-sp-intro {
+    max-width: 62ch;
+    margin: 0 0 var(--space-5);
+    color: var(--color-text-secondary);
+    font-size: var(--text-caption-size) !important;
+    line-height: 1.45;
+  }
+
+  /* ── Groups ───────────────────────────────────────────────────────────
+     Inset grouped list: a quiet caption, then one card whose rows are split
+     by hairlines that start at the text, not the card's edge. */
+  .sl-sp-group + .sl-sp-group {
+    margin-top: var(--space-6);
+  }
+
+  .sl-sp-group-title {
+    margin: 0 0 var(--space-2) 4px;
+    color: var(--color-text-secondary);
+    font-size: var(--text-caption-size) !important;
+    font-weight: var(--w-semibold);
+    letter-spacing: 0.01em;
+  }
+
+  .sl-sp-group-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    transition: color var(--dur-fast) ease;
+
+    svg {
+      transition: transform 0.18s var(--ease-out);
+    }
+
+    &:hover {
+      color: var(--color-text-primary);
+
+      svg {
+        transform: translateX(2px);
+      }
+    }
+  }
+
+  .sl-sp-card {
+    border-radius: var(--radius-md);
+    background: var(--accent-tint-bg);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+  }
+
+  .sl-sp-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: 13px var(--space-4);
+
+    & + .sl-sp-row::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: var(--space-4);
+      right: 0;
+      height: 1px;
+      background: var(--hairline);
+    }
+
+    .sl-sp-label-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .sl-sp-label {
+      color: var(--color-text-primary);
+      font-size: var(--text-body-size) !important;
+      font-weight: var(--w-medium);
+      line-height: 1.3;
+    }
+
+    .sl-sp-description {
+      max-width: 62ch;
+      color: var(--color-text-secondary);
+      font-size: var(--text-caption-size) !important;
+      font-weight: var(--w-regular);
+      line-height: 1.4;
+    }
+
+    /* Why a row is off, and what turns it on. Stays at full strength while the
+       rest of the row recedes. */
+    .sl-sp-reason {
+      color: var(--color-text-primary);
+      font-size: var(--text-footnote-size) !important;
+      font-weight: var(--w-medium);
+      line-height: 1.35;
+      opacity: 0.8;
+    }
+
+    .sl-sp-control {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    &.sl-sp-row--disabled {
+      .sl-sp-label,
+      .sl-sp-description,
+      .sl-sp-control {
+        opacity: 0.45;
+      }
+
+      .sl-sp-control {
+        pointer-events: none;
+      }
+    }
+  }
+
+  /* Stacked row — the control drops onto its own full-width line beneath the
+     label, for wide controls (sliders) that need the room. */
+  .sl-sp-row--stacked {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+
+    .sl-sp-control {
+      width: 100%;
+      flex-shrink: 1;
+    }
+  }
+
+  .sl-sp-mark {
+    padding: 0 1px;
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--color-text-primary) 26%, transparent);
+    color: inherit;
+  }
+
+  .sl-sp-empty {
+    padding: 56px var(--space-4);
+    text-align: center;
+  }
+
+  .sl-sp-empty-title {
+    margin: 0;
+    color: var(--color-text-primary);
+    font-size: var(--text-body-size) !important;
+    font-weight: var(--w-semibold);
+  }
+
+  .sl-sp-empty-hint {
+    margin: var(--space-1) 0 0;
+    color: var(--color-text-secondary);
+    font-size: var(--text-caption-size) !important;
+  }
+
+  /* Toggle — iOS-style state contrast through *luminance opposition*: the
+     track and knob always sit on opposite ends of the brightness scale, so
+     they can never read as the same color. OFF is a dark recessed groove
+     with a bright cream knob; ON is a bright track with a pure-white knob
+     ringed by a dark hairline so it still pops against the bright track.
+     The shift in BOTH track and knob brightness is what signals state in
+     a monochrome system. */
+  .sl-sp-toggle {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    width: 42px;
+    height: 24px;
+
+    input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+      position: absolute;
+    }
+
+    .sl-sp-toggle-track {
+      width: 42px;
+      height: 24px;
+      /* OFF: dark recessed groove. Reads as a slot cut into the modal,
+         not as another light surface fighting with the knob. */
+      background: rgba(0, 0, 0, 0.42);
+      box-shadow:
+        inset 0 1px 2px rgba(0, 0, 0, 0.45),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
+      transition:
+        background 0.22s cubic-bezier(0.23, 1, 0.32, 1),
+        box-shadow 0.22s cubic-bezier(0.23, 1, 0.32, 1);
+      position: relative;
+
+      &::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        /* OFF knob: clearly brighter than the dark groove. */
+        background: rgba(245, 245, 245, 0.78);
+        box-shadow:
+          0 2px 5px rgba(0, 0, 0, 0.5),
+          0 0 0 0.5px rgba(0, 0, 0, 0.28);
+        transition:
+          transform 0.22s cubic-bezier(0.23, 1, 0.32, 1),
+          background 0.22s cubic-bezier(0.23, 1, 0.32, 1),
+          box-shadow 0.22s cubic-bezier(0.23, 1, 0.32, 1);
+      }
+    }
+
+    &:hover .sl-sp-toggle-track {
+      background: rgba(0, 0, 0, 0.5);
+
+      &::after {
+        background: rgba(255, 255, 255, 0.9);
+      }
+    }
+
+    input:checked + .sl-sp-toggle-track {
+      /* ON: lit track. Brighter than the off groove but deliberately not
+         pure white — that's reserved for the knob. */
+      background: rgba(255, 255, 255, 0.42);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.3),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+
+      &::after {
+        transform: translateX(18px);
+        /* ON knob: pure white, ringed by a 1px dark hairline so it
+           remains visibly separate from the bright track. The hairline
+           is what guarantees the knob is never lost on white. */
+        background: #ffffff;
+        box-shadow:
+          0 2px 6px rgba(0, 0, 0, 0.5),
+          0 0 0 1px rgba(0, 0, 0, 0.18);
+      }
+    }
+
+    &:hover input:checked + .sl-sp-toggle-track {
+      background: rgba(255, 255, 255, 0.52);
+    }
+
+    /* Locked (a forced experiment): the state stays fully legible — only the
+       control recedes, never the label — and hover no longer promises a
+       change it can't make. The Forced on/off badge carries the why. */
+    &.sl-sp-toggle--locked {
+      cursor: not-allowed;
+      opacity: 0.55;
+
+      &:hover .sl-sp-toggle-track {
+        background: rgba(0, 0, 0, 0.42);
+
+        &::after {
+          background: rgba(245, 245, 245, 0.78);
+        }
+      }
+
+      &:hover input:checked + .sl-sp-toggle-track {
+        background: rgba(255, 255, 255, 0.42);
+
+        &::after {
+          background: #ffffff;
+        }
+      }
+    }
+  }
+
+  /* Select: the flat tinted button every control here uses, 30px like the segmented choice. Its
+     list is a solid top-layer sheet with one shadow, since it floats over the rows. */
+  .sl-sp-select {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 30px;
+    padding: 0 10px 0 12px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--accent-tint-bg);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+    color: var(--color-text-primary);
+    font-size: var(--text-caption-size) !important;
+    font-weight: var(--w-medium);
+    text-align: left;
+    cursor: pointer;
+    outline: none;
+    transition:
+      background-color var(--dur-fast) ease,
+      box-shadow var(--dur-fast) ease,
+      transform 0.12s var(--ease-out);
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: var(--accent-tint-bg-hover);
+        box-shadow: inset 0 0 0 1px var(--hairline-strong);
+      }
+    }
+
+    &:active {
+      transform: scale(0.97);
+    }
+
+    &[aria-expanded="true"] {
+      background: var(--accent-tint-bg-hover);
+      box-shadow: inset 0 0 0 1px var(--hairline-strong);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-text-primary);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      cursor: default;
+    }
+  }
+
+  .sl-sp-select-value {
+    display: grid;
+
+    > span {
+      grid-area: 1 / 1;
+      white-space: nowrap;
+    }
+
+    > span:not([data-current]) {
+      visibility: hidden;
+    }
+  }
+
+  .sl-sp-select-chevron {
+    flex-shrink: 0;
+    color: var(--color-text-secondary);
+  }
+
+  .sl-sp-listbox {
+    /* Undo the popover defaults; components.tsx places it beside the button. */
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 4px;
+    border: 0;
+    border-radius: var(--radius-md);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+    background: var(--sl-sp-field-deep, #1d1830);
+    box-shadow:
+      inset 0 0 0 1px var(--hairline-strong),
+      0 14px 36px rgba(0, 0, 0, 0.5);
+    color: var(--color-text-secondary);
+    transform-origin: top right;
+    /* Scales out of the button's edge. Closing is quicker than opening. */
+    opacity: 0;
+    transform: scale(0.96);
+    transition:
+      opacity 0.1s var(--ease-out),
+      transform 0.1s var(--ease-out),
+      overlay 0.1s allow-discrete,
+      display 0.1s allow-discrete;
+
+    &[data-placement="above"] {
+      transform-origin: bottom right;
+    }
+
+    &:popover-open {
+      opacity: 1;
+      transform: none;
+      transition-duration: 0.16s;
+
+      @starting-style {
+        opacity: 0;
+        transform: scale(0.96);
+      }
+    }
+
+    &[data-instant] {
+      transition: none;
+    }
+  }
+
+  /* Text starts where the button's does and the check sits under its chevron, so the list is
+     exactly as wide as the button: 4px sheet inset + 8px = the button's 12px. */
+  .sl-sp-option {
+    display: grid;
+    grid-template-columns: 1fr 12px;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 30px;
+    padding: 0 4px 0 8px;
+    border-radius: calc(var(--radius-md) - 4px);
+    font-size: var(--text-caption-size) !important;
+    font-weight: var(--w-medium);
+    white-space: nowrap;
+    cursor: pointer;
+
+    &[aria-selected="true"] {
+      color: var(--color-text-primary);
+    }
+
+    &[data-active] {
+      background: var(--accent-tint-bg-hover);
+      color: var(--color-text-primary);
+    }
+  }
+
+  .sl-sp-option-check {
+    visibility: hidden;
+  }
+
+  .sl-sp-option[aria-selected="true"] .sl-sp-option-check {
+    visibility: visible;
+  }
+
+  /* Bipolar position slider — a recessed groove (matching the toggle's dark
+     slot) with a fill that grows out from the centre tick toward the thumb,
+     plus a value readout and an inline Reset. */
+  .sl-sp-slider {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: 100%;
+  }
+
+  .sl-sp-slider-track-wrap {
+    position: relative;
+    height: 20px;
+    display: flex;
+    align-items: center;
+  }
+
+  .sl-sp-slider-track,
+  .sl-sp-slider-fill {
+    position: absolute;
+    top: 50%;
+    height: 4px;
+    transform: translateY(-50%);
+    border-radius: var(--radius-pill);
+    pointer-events: none;
+  }
+
+  .sl-sp-slider-track {
+    left: 0;
+    right: 0;
+    /* Light groove so the unfilled track reads against the dark modal
+       material instead of sinking into it. */
+    background: rgba(255, 255, 255, 0.18);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  .sl-sp-slider-fill {
+    background: var(--accent);
+  }
+
+  .sl-sp-slider-center {
+    position: absolute;
+    top: 50%;
+    width: 2px;
+    height: 12px;
+    transform: translate(-50%, -50%);
+    border-radius: 1px;
+    background: var(--hairline-strong);
+    pointer-events: none;
+  }
+
+  .sl-sp-slider-input {
+    position: relative;
+    width: 100%;
+    height: 20px;
+    margin: 0;
+    background: transparent;
+    -webkit-appearance: none;
+    appearance: none;
+    outline: none;
+    cursor: pointer;
+    z-index: 1;
+
+    &::-webkit-slider-runnable-track {
+      height: 4px;
+      background: transparent;
+    }
+
+    &::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      margin-top: -6px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.5),
+        0 0 0 1px rgba(0, 0, 0, 0.18);
+      cursor: grab;
+      transition: transform 0.12s ease;
+    }
+
+    &:hover::-webkit-slider-thumb {
+      transform: scale(1.1);
+    }
+
+    &:active::-webkit-slider-thumb {
+      transform: scale(0.92);
+      cursor: grabbing;
+    }
+
+    &:focus-visible::-webkit-slider-thumb {
+      box-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.5),
+        0 0 0 1px rgba(0, 0, 0, 0.18),
+        0 0 0 4px var(--accent-tint-bg-hover);
+    }
+  }
+
+  .sl-sp-slider-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 18px;
+  }
+
+  .sl-sp-slider-value {
+    font-size: var(--text-caption-size) !important;
+    font-weight: var(--w-semibold);
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sl-sp-slider-reset {
+    border: none;
+    background: none;
+    padding: 0;
+    font-size: var(--text-caption-size) !important;
+    font-weight: var(--w-medium);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition: color var(--dur-fast) var(--ease-standard);
+
+    &:hover {
+      color: var(--color-text-primary);
+    }
+  }
+
+  .sl-sp-slider--disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  /* -/+ steps either side of the value, centred under the track */
+  .sl-sp-slider-nudges {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .sl-sp-slider-nudge {
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 4px 8px;
+    min-width: 40px;
+    font-size: var(--text-caption-size) !important;
+    font-weight: var(--w-medium);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    background: var(--accent-tint-bg);
+    color: var(--color-text-secondary);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+    transition:
+      background var(--dur-fast) var(--ease-standard),
+      color var(--dur-fast) var(--ease-standard),
+      transform 0.12s ease;
+
+    &:hover {
+      background: var(--accent-tint-bg-hover);
+      color: var(--color-text-primary);
+    }
+
+    &:active {
+      transform: scale(0.95);
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: inset 0 0 0 1.5px var(--hairline-strong);
+    }
+  }
+
+  .sl-sp-slider-value--editable {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: center;
+    min-width: 9ch;
+    gap: 3px;
+    padding: 0 var(--space-2);
+    cursor: text;
+  }
+
+  .sl-sp-slider-value-input {
+    border: none;
+    background: none;
+    padding: 0 0 1px;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-caption-size) !important;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    outline: none;
+    box-shadow: inset 0 -1px 0 transparent;
+    transition: box-shadow var(--dur-fast) var(--ease-standard);
+
+    &:hover {
+      box-shadow: inset 0 -1px 0 var(--hairline-strong);
+    }
+
+    &:focus-visible,
+    &:focus {
+      box-shadow: inset 0 -1px 0 var(--color-text-primary);
+    }
+  }
+
+  .sl-sp-slider-value-unit {
+    color: var(--color-text-secondary);
+  }
+
+  /* A stacked row's label with a small control beside it */
+  .sl-sp-row-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .sl-sp-row-aside {
+    flex-shrink: 0;
+  }
+
+  /* -/+ steps centred under the track, Reset kept at the right */
+  .sl-sp-slider-meta--nudges {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+
+    .sl-sp-slider-nudges {
+      grid-column: 2;
+    }
+
+    .sl-sp-slider-reset {
+      grid-column: 3;
+      justify-self: end;
+    }
+  }
+
+  /* Segmented choice: the toggle's recessed groove with one lifted thumb, the only mark of the
+     pick. Concentric: thumb radius = groove radius minus the 2px inset. */
+  .sl-sp-segmented {
+    position: relative;
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    height: 30px;
+    padding: 2px;
+    border-radius: var(--radius-sm);
+    background: rgba(0, 0, 0, 0.24);
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.3),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+    isolation: isolate;
+  }
+
+  .sl-sp-segmented-thumb {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 2px;
+    z-index: -1;
+    border-radius: calc(var(--radius-sm) - 2px);
+    background: color-mix(in oklab, var(--sl-sp-ink, #fff) 24%, transparent);
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    transition: transform 0.22s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  /* Arrow keys move the choice instantly; only a press glides. */
+  .sl-sp-segmented[data-instant] .sl-sp-segmented-thumb {
+    transition: none;
+  }
+
+  .sl-sp-segmented-option {
+    padding: 0 14px;
+    border: none;
+    border-radius: calc(var(--radius-sm) - 2px);
+    background: none;
+    color: var(--color-text-secondary);
+    font-size: var(--text-caption-size) !important;
+    font-weight: var(--w-medium);
+    white-space: nowrap;
+    cursor: pointer;
+    outline: none;
+    transition: color var(--dur-fast) ease;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover:not(:disabled) {
+        color: var(--color-text-primary);
+      }
+    }
+
+    &[aria-checked="true"] {
+      color: var(--color-text-primary);
+      cursor: default;
+    }
+
+    /* A ring around the cell, outside the thumb, so focus never reads as a second pick. */
+    &:focus-visible {
+      outline: 2px solid var(--color-text-primary);
+      outline-offset: 1px;
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+  }
+
+  /* The row already dims a disabled group; a second dim would fade it past its neighbours. */
+  .sl-sp-segmented[aria-disabled] .sl-sp-segmented-option:disabled {
+    opacity: 1;
+  }
+
+
+  /* Inline action button (Reset, Clear, etc.) — flat tinted surface */
+  /* Every source's version of the playing song (SongVersions.tsx). */
+  .sl-sp-versions {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sl-sp-versions-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--text-caption-size);
+    color: var(--color-text-secondary);
+
+    > span {
+      flex: 1;
+      min-width: 10rem;
+    }
+  }
+
+  .sl-sp-versions-list {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+
+  .sl-sp-version {
+    display: grid;
+    gap: 3px;
+    width: 100%;
+    padding: 9px 12px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: var(--accent-tint-bg);
+    color: var(--color-text-primary);
+    text-align: start;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease-standard);
+
+    &:hover:enabled {
+      background: var(--accent-tint-bg-hover);
+    }
+
+    &[aria-pressed="true"] {
+      box-shadow: inset 0 0 0 1.5px var(--accent);
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.5;
+    }
+  }
+
+  .sl-sp-version-name {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: var(--text-caption-size);
+    font-weight: var(--w-semibold);
+  }
+
+  .sl-sp-version-type {
+    font-weight: var(--w-regular);
+    color: var(--color-text-secondary);
+  }
+
+  .sl-sp-version-preview {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-footnote-size);
+    color: var(--color-text-secondary);
+  }
+
+  .sl-sp-btn {
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 7px 14px;
+    font-size: var(--text-caption-size) !important;
+    font-weight: var(--w-semibold);
+    cursor: pointer;
+    letter-spacing: 0.01em;
+    background: var(--accent-tint-bg);
+    color: var(--color-text-primary);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+    transition:
+      background var(--dur-fast) var(--ease-standard),
+      box-shadow var(--dur-fast) var(--ease-standard),
+      transform 0.12s ease;
+
+    &:hover {
+      background: var(--accent-tint-bg-hover);
+      box-shadow: inset 0 0 0 1px var(--hairline-strong);
+    }
+
+    &:active {
+      transform: scale(0.97);
+    }
+  }
+
+
+
+  /* Neutral by default; a platform sets --brand and takes over the tint,
+     the hairline and the label colour. */
+
+  /* Holds a row's control still without taking any room in its layout. */
+  .sl-sp-control-lock {
+    display: contents;
+  }
+
+  /* ── TTML Reviewer ────────────────────────────────────────────────────
+     The switch, then a plain read-out of what it sets. */
+
+  /* ── Got a Bug? ───────────────────────────────────────────────────────
+     The report as it will be pasted, then the way to Discord. */
+
+  .sl-sp-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: 12px var(--space-4);
+    border-radius: var(--radius-md);
+    background: rgba(255, 195, 120, 0.1);
+    box-shadow: inset 0 0 0 1px rgba(255, 195, 120, 0.3);
+    color: var(--color-text-primary);
+    font-size: var(--text-caption-size) !important;
+    line-height: 1.45
+  }
+
+  /* A long value wraps under itself, not under its label (labels are 15 characters). */
+
+  /* The privacy promise and the invite, right under the buttons where the choice is made. */
+
+  /* The way forward, in the panel's own primary colours. */
+
+  /* Smaller windows: a narrower sidebar and pane gutters, same structure. */
+  @media (max-width: 900px) {
+    .sl-sp {
+      grid-template-columns: 184px minmax(0, 1fr);
+    }
+
+    .sl-sp-pane-header {
+      padding-left: 22px;
+    }
+
+    .sl-sp-pane-scroll {
+      padding-left: 22px;
+      padding-right: 22px;
+    }
+  }
+}
+
+/* ── Settings modal skin ─────────────────────────────────────────────────
+   A ramp tinted by the album cover with a cropped brand mark, laid over the modal's glass, and kept thinner than
+   the popups so the client still shows through. Scoped to the settings modal;
+   other defend modals keep the neutral plate.
+
+   Two layers, because of the entry animation in default.css:
+     - ::before stays the glass. Its colour, blur and shadow already transition,
+       and opacity must stay off it or the blur stops sampling the page.
+     - ::after carries the ramp and the mark. Gradients and images can't
+       transition, but ::after has no backdrop-filter, so it can simply fade. */
+/* Hue and strength come from the album cover (coverTint.ts); the lightness is fixed, so text
+   stays readable whatever the cover is. */
+sl-generic-modal.SpicyLyricsModal .sl-modal.slmodal-settingsPanel {
+  --sl-sp-field: oklch(0.3 calc(0.095 * var(--defend-chroma, 0.2)) var(--defend-hue, 280));
+  --sl-sp-field-deep: oklch(0.235 calc(0.08 * var(--defend-chroma, 0.2)) var(--defend-hue, 280));
+  --sl-sp-ink: oklch(0.87 calc(0.08 * var(--defend-chroma, 0.2)) var(--defend-hue, 280));
+  --sl-sp-ink-muted: oklch(0.775 calc(0.058 * var(--defend-chroma, 0.2)) var(--defend-hue, 280));
+  --sl-sp-cta: oklch(0.955 calc(0.022 * var(--defend-chroma, 0.2)) var(--defend-hue, 280));
+  --sl-sp-cta-ink: oklch(0.25 calc(0.09 * var(--defend-chroma, 0.2)) var(--defend-hue, 280));
+
+  /* Re-pointing the shared tokens tints every row, control and the footer. */
+  --color-text-primary: var(--sl-sp-ink);
+  --color-text-secondary: var(--sl-sp-ink-muted);
+  --color-text-tertiary: color-mix(in oklab, var(--sl-sp-ink) 50%, transparent);
+  --color-text-quaternary: color-mix(in oklab, var(--sl-sp-ink) 26%, transparent);
+  --hairline: color-mix(in oklab, var(--sl-sp-ink) 12%, transparent);
+  --hairline-strong: color-mix(in oklab, var(--sl-sp-ink) 20%, transparent);
+  --accent-tint-bg: color-mix(in oklab, var(--sl-sp-ink) 8%, transparent);
+  --accent-tint-bg-hover: color-mix(in oklab, var(--sl-sp-ink) 14%, transparent);
+  --accent: var(--sl-sp-cta);
+  --accent-hover: #fff;
+  --accent-on-fill: var(--sl-sp-cta-ink);
+}
+
+/* Same four shadows, in the same inset/outset order, as the closed state in
+   default.css, so opening and closing interpolate instead of snapping. */
+sl-generic-modal.SpicyLyricsModal .sl-modal.slmodal-settingsPanel::before {
+  background-color: color-mix(in oklab, var(--sl-sp-field-deep) 14%, transparent);
+  -webkit-backdrop-filter: blur(40px) saturate(1.6);
+  backdrop-filter: blur(40px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--sl-sp-ink) 24%, transparent),
+    inset 0 0 0 1px color-mix(in oklab, var(--sl-sp-ink) 16%, transparent),
+    0 24px 64px -12px rgba(0, 0, 0, 0.45),
+    0 8px 16px -4px rgba(0, 0, 0, 0.28);
+}
+
+sl-generic-modal.SpicyLyricsModal .sl-modal.slmodal-settingsPanel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: var(--radius-lg);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='white' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' stroke-opacity='0.07' transform='rotate(-14 12 12)'%3E%3Cpath d='M12 2.75 4.75 5.4v5.85c0 4.6 2.95 8.2 7.25 10 4.3-1.8 7.25-5.4 7.25-10V5.4z'/%3E%3Cpath d='M8.75 9.25h6.5'/%3E%3Cpath d='M8.75 12.5h4'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(
+      165deg,
+      color-mix(in oklab, var(--sl-sp-field) 26%, transparent) 0%,
+      color-mix(in oklab, var(--sl-sp-field-deep) 40%, transparent) 100%
+    );
+  background-repeat: no-repeat;
+  background-size: 420px auto, 100% 100%;
+  background-position: right -190px top -205px, 0 0;
+  pointer-events: none;
+  transition:
+    opacity 0.22s cubic-bezier(0.23, 1, 0.32, 1),
+    transform 0.22s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+sl-generic-modal.SpicyLyricsModal .sl-modal-overlay-animated:not(.Active) .sl-modal.slmodal-settingsPanel::after {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+/* The popups' brand line, over the sidebar's title. */
+sl-generic-modal.SpicyLyricsModal .sl-modal.slmodal-settingsPanel .sl-sp-brand {
+  .sl-sp-brand-line {
+    display: block;
+    margin-bottom: 10px;
+    padding-left: 24px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='white' stroke-opacity='0.75' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.75 4.75 5.4v5.85c0 4.6 2.95 8.2 7.25 10 4.3-1.8 7.25-5.4 7.25-10V5.4z'/%3E%3Cpath d='M8.75 9.25h6.5'/%3E%3Cpath d='M8.75 12.5h4'/%3E%3C/g%3E%3C/svg%3E") no-repeat left center / 16px 16px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 16px;
+    letter-spacing: normal;
+    color: var(--sl-sp-ink-muted);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  sl-generic-modal.SpicyLyricsModal .sl-modal.slmodal-settingsPanel::after {
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='white' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' stroke-opacity='0.07' transform='rotate(-14 12 12)'%3E%3Cpath d='M12 2.75 4.75 5.4v5.85c0 4.6 2.95 8.2 7.25 10 4.3-1.8 7.25-5.4 7.25-10V5.4z'/%3E%3Cpath d='M8.75 9.25h6.5'/%3E%3Cpath d='M8.75 12.5h4'/%3E%3C/g%3E%3C/svg%3E"),
+      linear-gradient(165deg, var(--sl-sp-field) 0%, var(--sl-sp-field-deep) 100%);
+  }
+}
+
+/* ── Peek ────────────────────────────────────────────────────────────────
+   Steps the panel aside so the lyrics behind it show while a setting is being
+   tried (index.tsx sets data-peek on the overlay). "all": hold-to-peek, only the
+   button stays. "row": a slider is being dragged, only its row stays, on a plate
+   of its own. The glass keeps its own transitions (default.css), so the blur
+   eases out rather than dropping; nothing above it changes opacity. */
+sl-generic-modal.SpicyLyricsModal .sl-modal-overlay.sl-modal-overlay-animated.Active[data-peek] {
+  background-color: rgba(0, 0, 0, 0);
+}
+
+sl-generic-modal.SpicyLyricsModal .sl-modal-overlay.Active[data-peek] .sl-modal.slmodal-settingsPanel::before {
+  background-color: transparent;
+  /* none, not blur(0px) saturate(1): it looks the same, but drops the backdrop pass that would
+     otherwise run on every frame of the lyrics moving behind. */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow:
+    inset 0 1px 0 transparent,
+    inset 0 0 0 1px transparent,
+    0 0 0 0 transparent,
+    0 0 0 0 transparent;
+}
+
+sl-generic-modal.SpicyLyricsModal .sl-modal-overlay[data-peek] .sl-modal.slmodal-settingsPanel::after {
+  opacity: 0;
+}
+
+sl-generic-modal.SpicyLyricsModal .sl-modal-overlay {
+  .sl-sp-peek {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    margin-left: auto;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--accent-tint-bg);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    touch-action: none;
+    transition:
+      background-color var(--dur-fast) ease,
+      color var(--dur-fast) ease,
+      transform 0.12s var(--ease-out);
+
+    &:hover,
+    &[aria-pressed="true"] {
+      background: var(--accent-tint-bg-hover);
+      color: var(--color-text-primary);
+    }
+
+    &:active {
+      transform: scale(0.94);
+    }
+
+    & + .sl-sp-close {
+      margin-left: 0;
+    }
+  }
+
+  /* None of these has a transition of its own to clobber; .sl-sp-close adds
+     opacity to its list instead. */
+  .sl-sp-sidebar,
+  .sl-sp-pane-title,
+  .sl-sp-pane-count,
+  .sl-sp-pane-scroll,
+  .sl-sp-intro,
+  .sl-sp-group-title,
+  .sl-sp-row,
+  .sl-sp-empty {
+    transition: opacity 0.18s var(--ease-out, ease);
+  }
+
+  &[data-peek="all"] :is(.sl-sp-sidebar, .sl-sp-pane-header > :not(.sl-sp-peek), .sl-sp-pane-scroll) {
+    opacity: 0;
+  }
+
+  /* The header itself stays visible for the peek button, so drop its hairline. */
+  &[data-peek="all"] .sl-sp-pane-header[data-scrolled] {
+    box-shadow: inset 0 -1px 0 transparent;
+  }
+
+  &[data-peek="row"] {
+    :is(.sl-sp-sidebar, .sl-sp-pane-header, .sl-sp-intro, .sl-sp-group-title, .sl-sp-empty) {
+      opacity: 0;
+    }
+
+    .sl-sp-row:not([data-peek-keep]) {
+      opacity: 0;
+    }
+
+    .sl-sp-pane-scroll {
+      scrollbar-color: transparent transparent;
+    }
+
+    /* The card's tint would outline the rows that left. */
+    .sl-sp-card {
+      background: transparent;
+      box-shadow: none;
+    }
+
+    /* Solid rather than blurred: the pane is transformed, so a backdrop blur here
+       would have nothing to sample. */
+    .sl-sp-row[data-peek-keep] {
+      border-radius: var(--radius-md);
+      background: color-mix(in oklab, var(--sl-sp-field-deep, #141414) 88%, transparent);
+      box-shadow:
+        inset 0 0 0 1px var(--hairline),
+        0 12px 32px -8px rgba(0, 0, 0, 0.5);
+
+      &::before {
+        display: none;
+      }
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  sl-generic-modal.SpicyLyricsModal .sl-modal-overlay .sl-sp-peek:active {
+    transform: none;
+  }
+
+  /* The thumb moves to the new choice at once; the list only fades. */
+  sl-generic-modal.SpicyLyricsModal .sl-modal-overlay .sl-sp-segmented-thumb {
+    transition: none;
+  }
+
+  sl-generic-modal.SpicyLyricsModal .sl-modal-overlay .sl-sp-listbox,
+  sl-generic-modal.SpicyLyricsModal .sl-modal-overlay .sl-sp-listbox:popover-open {
+    transform: none;
+
+    @starting-style {
+      transform: none;
+    }
+  }
+
+  sl-generic-modal.SpicyLyricsModal .sl-modal-overlay .sl-sp-select:active {
+    transform: none;
+  }
+
+  /* The wind holds still; the streaks stay so the tab still reads as frosty. */
+}
+
+/* Slides one 120px tile, so the end frame matches the start. */
+@keyframes sl-sp-wind-drift {
+  from {
+    transform: translateX(-120px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* Out of step with the drift, so the wind picks up and dies down at varying spots. */
+@keyframes sl-sp-wind-gust {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Opacity only: the pane changed, nothing travelled. */
+@keyframes sl-sp-pane-in {
+  from {
+    opacity: 0;
+  }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  /* Presses keep their colour change and drop the scale. */
+  sl-generic-modal.SpicyLyricsModal .sl-modal-overlay :is(.sl-sp-tab, .sl-sp-close):active {
+    transform: none;
+  }
+}

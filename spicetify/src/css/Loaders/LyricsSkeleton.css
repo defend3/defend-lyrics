@@ -1,0 +1,146 @@
+/* Loading placeholder shown while lyrics fetch and render (experiment
+   `lyricsSkeleton`). Every animation here is transform or opacity only: those
+   run on the compositor and keep moving while the main thread is busy building
+   the lyrics DOM, which is the whole point of the placeholder. The keyframes
+   (SL_SkeletonSweep) live in app.tsx's injected style block. */
+
+#SpicyLyricsPage:not(.Exp_LyricsSkeleton) .LyricsContainer .LyricsSkeleton,
+#SpicyLyricsPage.Exp_LyricsSkeleton .LyricsContainer .loaderContainer {
+  display: none;
+}
+
+#SpicyLyricsPage .LyricsContainer .LyricsSkeleton {
+  --SkeletonLineSize: calc(clamp(1.85rem, calc(1cqw * 7), 3.5rem) * var(--SL-LyricsScale, 1));
+
+  position: absolute;
+  inset: 0;
+  /* Same box as .LyricsContent, which is also a size container: the lines'
+     cqh/cqw offsets resolve against it, not the page. They differ whenever the
+     LyricsContainer is shorter than the page (compact mode). */
+  container-type: size;
+  z-index: 10;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  /* Out of the layout tree once faded out. Hidden but displayed, its
+     container-unit bars were restyled and relaid out on every frame of any
+     Spotify layout animation (the NPV canvas expand/compact lost ~10fps to
+     it). The discrete display transition keeps the fade-out. */
+  display: none;
+  transition:
+    opacity 0.25s ease-out,
+    visibility 0s linear 0.25s,
+    display 0s linear 0.25s allow-discrete;
+}
+
+/* .Exp_LyricsSkeleton keeps this from beating the experiment-off display: none. */
+#SpicyLyricsPage.Exp_LyricsSkeleton .LyricsContainer .LyricsSkeleton.active {
+  display: block;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 0.2s ease-out,
+    visibility 0s,
+    display 0s allow-discrete;
+}
+
+@starting-style {
+  #SpicyLyricsPage.Exp_LyricsSkeleton .LyricsContainer .LyricsSkeleton.active {
+    opacity: 0;
+  }
+}
+
+/* Same type scale the lyrics use in the NPV card and the popup, so the bars
+   sit where the real lines will land. */
+#SpicyLyricsNPVCard #SpicyLyricsPage.CardMode .LyricsContainer .LyricsSkeleton {
+  --SkeletonLineSize: calc(clamp(1.85rem, calc(1cqw * 6), 2.8rem) * var(--SL-LyricsScale, 1));
+}
+
+#SpicyLyricsNPVCard.Expanded #SpicyLyricsPage.CardMode .LyricsContainer .LyricsSkeleton {
+  --SkeletonLineSize: calc(clamp(2.2rem, calc(1cqw * 7.5), 3.6rem) * var(--SL-LyricsScale, 1));
+}
+
+/* The card is short: only the bottom fade. */
+#SpicyLyricsNPVCard #SpicyLyricsPage.CardMode .LyricsContainer .LyricsSkeleton .SkeletonLines {
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 72%, transparent 97%);
+  mask-image: linear-gradient(180deg, #000 0, #000 72%, transparent 97%);
+}
+
+.spicy-pip-wrapper #SpicyLyricsPage .LyricsContainer .LyricsSkeleton {
+  --SkeletonLineSize: calc(
+    clamp(
+      1.2rem,
+      min(max(1.7rem, 5.5vw), 8vh, 8vw),
+      2.6rem
+    ) * var(--SL-LyricsScale, 1)
+  );
+}
+
+#SpicyLyricsPage .LyricsContainer .LyricsSkeleton .SkeletonLines {
+  display: flex;
+  flex-direction: column;
+  /* Rows of one line sit close, lines further apart, like the lyrics. */
+  gap: calc(var(--SkeletonLineSize) * 1.05);
+  box-sizing: border-box;
+  height: 100%;
+  /* Matches .SpicyLyricsScrollContainer's default offset and side padding, so
+     the bars sit where the lines will land. Every variant that moves the lines
+     (compact mode, PiP, minimal mode, NowBar on the right, the NPV card) lists
+     .SkeletonLines in the same rule, next to the scroll container. */
+  padding: max(72px, 11cqh) var(--LyricsRightSidePadding, 8cqw) 0 var(--LyricsLeftSidePadding, 10cqw);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 64px, #000 72%, transparent 97%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 64px, #000 72%, transparent 97%);
+}
+
+/* The first line is lit like the one being sung; the rest step back into the page. */
+#SpicyLyricsPage .LyricsContainer .LyricsSkeleton .SkeletonLine {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--SkeletonLineSize) * 0.46);
+  opacity: max(0.18, 0.62 - var(--i, 0) * 0.075);
+}
+
+#SpicyLyricsPage .LyricsContainer .LyricsSkeleton .SkeletonLine:first-child {
+  opacity: 1;
+}
+
+#SpicyLyricsPage .LyricsContainer .LyricsSkeleton .SkeletonRow {
+  position: relative;
+  overflow: hidden;
+  height: calc(var(--SkeletonLineSize) * 0.72);
+  border-radius: calc(var(--SkeletonLineSize) * 0.24);
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Lines further down trail slightly so the sweep reads as one diagonal pass. */
+#SpicyLyricsPage .LyricsContainer .LyricsSkeleton .SkeletonRow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22) 50%, transparent);
+  transform: translateX(-100%);
+  animation: SL_SkeletonSweep 1.8s cubic-bezier(0.45, 0, 0.55, 1) calc(var(--i, 0) * 0.09s) infinite;
+}
+
+#SpicyLyricsPage .LyricsContainer .LyricsSkeleton .SkeletonLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Paused while hidden so the idle page isn't compositing an invisible loop. */
+#SpicyLyricsPage .LyricsContainer .LyricsSkeleton:not(.active) .SkeletonRow::after {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #SpicyLyricsPage .LyricsContainer .LyricsSkeleton .SkeletonRow::after {
+    animation: none;
+    opacity: 0;
+  }
+}
