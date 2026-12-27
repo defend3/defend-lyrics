@@ -528,12 +528,24 @@ impl App {
             self.follow_player(dt as f64);
             self.follow_mouse();
             let busy = self.draw(dt.min(0.1));
-            unsafe {
-                if busy {
-                    self.wait(before);
-                } else {
-                    MsgWaitForMultipleObjects(None, false, 100, QS_ALLINPUT);
-                }
+            if busy {
+                self.wait(before);
+            } else {
+                self.rest();
+            }
+        }
+    }
+
+    /// Nothing moves: pictures can wait, but the mouse reaching the island can't.
+    fn rest(&self) {
+        for _ in 0..7 {
+            if unsafe { MsgWaitForMultipleObjects(None, false, 15, QS_ALLINPUT) } != WAIT_TIMEOUT {
+                return;
+            }
+            let ((x, y), k) = (cursor(), self.top.painter.scale);
+            let at = ((x - self.top.at.0) as f32 / k, (y - self.top.at.1) as f32 / k);
+            if self.top.shown > 0.0 && self.island.shape().has(at.0, at.1) {
+                return;
             }
         }
     }
@@ -917,7 +929,9 @@ impl App {
             let mouse = ((c.ptScreenPos.x - top.at.0) as f32 / k, (c.ptScreenPos.y - top.at.1) as f32 / k);
             let over = seen && !self.placing && island.shape().grow(if island.hovered { 8.0 } else { 0.0 }).has(mouse.0, mouse.1);
             self.away = if over { 0.0 } else { self.away + dt };
-            island.hovered = over || (island.hovered && self.away < 0.35 && seen);
+            // Just long enough to not flicker at the edge. Under Hindsight's island there's a gap to cross.
+            let grace = if island.docked { 0.35 } else { 0.06 };
+            island.hovered = over || (island.hovered && self.away < grace && seen);
             island.mouse = seen.then_some(mouse);
             top.click_through(!(over || island.held.is_some() || self.placing));
             island.lyrics_open = settings.look != Look::Off;

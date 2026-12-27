@@ -727,7 +727,7 @@ struct Spring {
 
 impl Spring {
     fn step(&mut self, to: f32, bounce: f32, growing: bool, dt: f32) -> bool {
-        let (rate, damping) = if growing { (17.0, 1.0 - 0.3 * bounce) } else { (20.0, 1.0 - 0.1 * bounce) };
+        let (rate, damping) = if growing { (19.0, 1.0 - 0.3 * bounce) } else { (15.5, 1.0 - 0.24 * bounce) };
         let steps = (dt / 0.004).ceil().max(1.0);
         let h = dt / steps;
         for _ in 0..steps as usize {
@@ -935,7 +935,10 @@ impl Island {
         p.clip(r.grow(-1.0));
         // Docked, the line being sung stays while the controls open under it
         let closed = if docked { 1.0 } else { (1.0 - e * 2.2).clamp(0.0, 1.0) };
-        if closed > 0.0 {
+        if closed <= 0.0 {
+            // Out of sight it doesn't follow the song, so it starts over with the line that's sung by then
+            self.list = List::default();
+        } else {
             let (left, right) = if docked { (16.0, 16.0) } else { (left, right) };
             let area = Rect::new(r.x + left, r.y + if docked { 4.0 * e } else { 0.0 }, (r.w - left - right).max(1.0), tall.max(38.0));
             let line_y = if docked { 7.0 } else if card { 32.0 } else { 9.0 };
