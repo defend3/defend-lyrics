@@ -300,6 +300,25 @@ pub fn at(lines: &[Line], t: f64) -> At {
     if next > 0 { At::After(next - 1) } else if lines.is_empty() { At::Nothing } else { At::After(0) }
 }
 
+/// A line on its own comes in this long before it's sung, so it's in place for its first word.
+const EARLY: f64 = 0.3;
+/// When the line before it is still being sung, it comes in this much late at most.
+const LATE: f64 = 0.25;
+
+/// `at` for showing one line at a time: the next one waits until the current one has been sung.
+pub fn at_alone(lines: &[Line], t: f64) -> At {
+    let place = at(lines, t + EARLY);
+    if let At::Line(i) | At::After(i) = place {
+        if i > 0 && i < lines.len() {
+            let start = lines[i].start;
+            if start <= t + EARLY && t < lines[i - 1].end.clamp(start - EARLY, start + LATE) {
+                return At::Line(i - 1);
+            }
+        }
+    }
+    place
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,5 +369,16 @@ mod tests {
             {"Text":"Pa","StartTime":1.0,"EndTime":1.2,"IsPartOfWord":true},{"Text":"per","StartTime":1.2,"EndTime":1.5,"IsPartOfWord":false}]}}]});
         let l = Lyrics::from_defend(&v).unwrap();
         assert_eq!((l.timing, l.lines[0].text().as_str(), l.lines[0].opposite, l.credit.as_str()), (Timing::Word, "Paper", true, "Spotify · timing Deezer"));
+    }
+
+    #[test]
+    fn a_line_alone_is_sung_to_its_end() {
+        let l = |start, end| whole_line("words", start, end);
+        // Right after each other, after a pause, and overlapping
+        let lines = [l(1.0, 3.0), l(3.0, 5.0), l(6.0, 8.0), l(7.0, 9.0)];
+        let shown = |t| match at_alone(&lines, t) { At::Line(i) | At::After(i) => i, _ => 99 };
+        assert_eq!([2.9, 2.99, 3.01].map(shown), [0, 0, 1]);
+        assert_eq!([4.9, 5.75].map(shown), [1, 2]);
+        assert_eq!([6.9, 7.2, 7.3].map(shown), [2, 2, 3]);
     }
 }

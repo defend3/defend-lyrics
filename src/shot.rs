@@ -33,6 +33,11 @@ pub fn take(args: &[String]) -> Result<()> {
         let one = |(i, w): (usize, &&str)| crate::lyrics::Syllable { text: w.to_string(), start: 1.0 + i as f64 * 0.3, end: 1.3 + i as f64 * 0.3 + if i + 1 == words.len() { 1.7 } else { 0.0 }, joined: false, roman: None };
         lyrics.lines = crate::lyrics::line_of(words.iter().enumerate().map(one).collect(), false).into_iter().collect();
     }
+    if std::env::var_os("TIGHT").is_some() {
+        // Each line starts the moment the last one ends
+        let line = |start: f64, text: &str| crate::lyrics::line_of(text.split(' ').enumerate().map(|(i, w)| crate::lyrics::Syllable { text: w.into(), start: start + i as f64 * 0.4, end: start + (i + 1) as f64 * 0.4, joined: false, roman: None }).collect(), false);
+        lyrics.lines = [line(1.0, "Hold on to me"), line(2.6, "Never let me go")].into_iter().flatten().collect();
+    }
     p.case = set.case;
     let (mut list, mut back, mut island) = (List::default(), Backdrop::default(), Island::default());
     island.hovered = matches!(look.as_str(), "open" | "dockopen");

@@ -1,5 +1,8 @@
 # Changes
 
+## 2.1.9
+- A line on the island stays until its last word is fully lit, also when the next one follows right away
+
 ## 2.1.8
 - A held word at the end of a long line isn't cut off on the island while it swells and glows
 

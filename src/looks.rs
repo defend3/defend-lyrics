@@ -3,7 +3,7 @@ use crate::bloom::{follow, Row};
 use crate::draw::{with, Laid, Light, Painter, Rect, WHITE};
 use crate::kawarp::{self, Kawarp};
 use crate::lyrics::sources::trim_feat;
-use crate::lyrics::{at, units, At, Join, Lyrics, Timing, Unit};
+use crate::lyrics::{at, at_alone, units, At, Join, Lyrics, Timing, Unit};
 use crate::lyrics::sources::main_artist;
 use crate::theme::Theme;
 use crate::settings::{Align, Fit, OpenFit, Words, Fill, Info, IslandLook, IslandStyle, Motion, OverlayLook, Previous, Shows};
@@ -223,9 +223,6 @@ struct ListRow {
     laid: Option<Laid>,
 }
 
-/// A line on its own comes in this long before it's sung, so it's in place for its first word.
-const EARLY: f64 = 0.3;
-
 /// Lines that follow the song. A line that's been sung lifts away and fades.
 #[derive(Default)]
 pub struct List {
@@ -292,7 +289,7 @@ impl List {
             let length = s.now.map_or(0.0, |n| n.song.duration).max(1.0);
             At::Line(if look.auto_scroll { (s.time / length * l.lines.len() as f64) as usize } else { 0 })
         } else {
-            at(&l.lines, s.time + if st.single { EARLY } else { look.lead as f64 })
+            if st.single { at_alone(&l.lines, s.time) } else { at(&l.lines, s.time + look.lead as f64) }
         };
         let last = self.rows.len().saturating_sub(1);
         let (active, on, pause) = match place {
@@ -429,6 +426,7 @@ impl List {
                 lift: if simple { 0.0 } else { look.lift },
                 glow: if simple { 0.0 } else { look.glow },
                 swell: look.swell && !simple,
+                prompt: st.single,
                 window: (st.single && laid.width > st.area.w).then_some((st.area.x, st.area.w)),
             };
             p.lyric(laid, &e.units, x, st.area.y + y, &light);
@@ -844,9 +842,9 @@ impl Island {
         self.top = if self.docked { 8.0 } else { look.gap.clamp(0.0, 40.0) };
         let (docked, card) = (self.docked, !self.docked && look.style == IslandStyle::Card);
         // Small, it shows the line being sung, and the song's name in between
-        let line = s.synced().and_then(|l| match at(&l.lines, s.time + EARLY) {
+        let line = s.synced().and_then(|l| match at_alone(&l.lines, s.time) {
             At::Line(i) => Some((l, i)),
-            At::After(i) if s.time + EARLY >= l.lines[i].start && s.time < l.lines[i].end + 2.0 => Some((l, i)),
+            At::After(i) if s.time >= l.lines[i].start && s.time < l.lines[i].end + 2.0 => Some((l, i)),
             _ => None,
         });
         let line = line.filter(|_| s.playing() && look.shows == Shows::Lyrics && self.notice.is_none());

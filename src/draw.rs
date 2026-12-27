@@ -112,6 +112,8 @@ pub struct Light {
     pub lift: f32,
     pub glow: f32,
     pub swell: bool,
+    /// Fully lit by the time its last word ends, for a line that leaves right then.
+    pub prompt: bool,
 }
 
 struct Piece {
@@ -600,9 +602,10 @@ impl Painter {
             let mut lit = first.x - edge;
             if l.words {
                 lit = lit.max(laid.lit(units, row, t));
-                let done = t - units[last.unit].end;
-                if done > 0.0 {
-                    lit += edge * 1.2 * (done / 0.35).min(1.0) as f32;
+                let last = &units[last.unit];
+                let (from, over) = if l.prompt { let o = 0.2f64.min((last.end - last.start) * 0.5).max(0.01); (last.end - o, o) } else { (last.end, 0.35) };
+                if t > from {
+                    lit += edge * 1.2 * ((t - from) / over).min(1.0) as f32;
                 }
             }
             let (bright, dim) = if l.words { (1.0, l.dim) } else { (l.dim + (1.0 - l.dim) * l.whole, l.dim + (1.0 - l.dim) * l.whole) };
