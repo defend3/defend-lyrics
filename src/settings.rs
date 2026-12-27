@@ -138,7 +138,7 @@ pub struct OverlayLook {
     pub lead: f32,
     pub auto_scroll: bool,
     pub notice: bool,
-    pub hide_empty: bool,
+    pub hide_unsynced: bool,
     pub skeleton: bool,
     /// For the cover art background.
     pub blur: f32,
@@ -179,7 +179,7 @@ impl Default for OverlayLook {
             lead: 0.35,
             auto_scroll: true,
             notice: true,
-            hide_empty: false,
+            hide_unsynced: true,
             skeleton: true,
             blur: 0.3,
         }

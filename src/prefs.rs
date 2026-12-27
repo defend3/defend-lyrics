@@ -56,7 +56,7 @@ pub enum Key {
     Progress,
     Credits,
     Notice,
-    HideEmpty,
+    HideUnsynced,
     Skeleton,
     // Background
     Speed,

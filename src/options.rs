@@ -62,7 +62,7 @@ pub fn flag(s: &mut Settings, key: Key) -> Option<&mut bool> {
         Key::Credits => &mut o.credits,
         Key::AutoScroll => &mut o.auto_scroll,
         Key::Notice => &mut o.notice,
-        Key::HideEmpty => &mut o.hide_empty,
+        Key::HideUnsynced => &mut o.hide_unsynced,
         Key::Skeleton => &mut o.skeleton,
         Key::Island => &mut s.island,
         Key::IslandBorder => &mut i.border,

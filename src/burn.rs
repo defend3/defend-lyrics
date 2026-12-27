@@ -2,6 +2,7 @@
 //! It uses the FFmpeg that Hindsight comes with, and leaves the clip itself as it was.
 use crate::draw::Painter;
 use crate::hindsight::Tape;
+use crate::lyrics::Timing;
 use crate::looks::{self, Backdrop, Island, List, Scene};
 use crate::settings::{Look, Settings};
 use anyhow::{bail, ensure, Context, Result};
@@ -50,13 +51,18 @@ pub fn size_in(said: &str) -> Option<(u32, u32)> {
     })
 }
 
-/// False when nothing was playing.
+/// Whether the overlay shows for a song.
+fn worded(tape: &Tape, set: &Settings, song: &str) -> bool {
+    !set.overlay_look.hide_unsynced || tape.lyrics.get(song).is_some_and(|l| l.timing != Timing::None)
+}
+
+/// False when there was nothing to show.
 pub fn burn(tape: &Tape, set: &Settings, ffmpeg: &Path, clip: &Path, end: f64, length: f64, out: &Path) -> Result<bool> {
     let placed = tape.placed.context("nothing was on the screen")?;
     let frames = (length * FPS).ceil() as i64;
     let at = |i: i64| tape.history.at(end - length + i as f64 / FPS);
-    let anything = (set.clip_overlay && placed.overlay.is_some()) || (set.clip_island && placed.island.is_some());
-    if !anything || !(0..frames).step_by(15).any(|i| at(i).is_some()) {
+    let anything = |song: &str| (set.clip_overlay && placed.overlay.is_some() && worded(tape, set, song)) || (set.clip_island && placed.island.is_some());
+    if !(0..frames).step_by(15).any(|i| at(i).is_some_and(|(song, _)| anything(song))) {
         return Ok(false);
     }
     let said = run(ffmpeg).arg("-i").arg(clip).output()?;
@@ -139,7 +145,7 @@ fn draw<'a>(tape: &'a Tape, set: &Settings, placed: &Placed, (w, h): (u32, u32),
                 clock: i as f32 / FPS as f32,
             };
             back.advance(&scene, &set.motion);
-            if let Some((look, spot)) = placed.overlay.as_ref().filter(|_| set.clip_overlay) {
+            if let Some((look, spot)) = placed.overlay.as_ref().filter(|_| set.clip_overlay && worded(tape, set, key)) {
                 let (scale, origin) = place(spot);
                 p.put(scale, origin);
                 match look {

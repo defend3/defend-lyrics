@@ -4,7 +4,7 @@ use crate::burn::{Placed, Spot};
 use crate::hindsight::{self, Song, Tape};
 use crate::looks::{self, Backdrop, Hit, Island, List, Scene};
 use crate::lyrics::sources::{self, Meta};
-use crate::lyrics::Lyrics;
+use crate::lyrics::{Lyrics, Timing};
 use crate::player::{Art, Command, Now, Player};
 use crate::prefs::{self, Act, Control, Groups, Key, Prefs, Row};
 use crate::settings::{InClips, Look, Rate, Settings, Shape, ZOOM};
@@ -228,6 +228,8 @@ pub struct App {
     drag: Option<Grab>,
     /// The mouse is over the lyrics.
     over: bool,
+    /// The song has synced lyrics, or the last one did while this one's are looked for.
+    synced: bool,
     hidden: bool,
     away: f32,
     /// Whether Hindsight is open, and when that was last checked.
@@ -390,6 +392,7 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
             placing: false,
             drag: None,
             over: false,
+            synced: false,
             hidden: false,
             away: 0.0,
             hindsight: (hindsight::running().is_some(), Instant::now()),
@@ -507,7 +510,11 @@ impl App {
             let lyrics = if song == self.words.song { self.words.lyrics.take() } else { None };
             self.words = Words { key: now.key.clone(), searching: true, since: Some(Instant::now()), id: self.words.id + 1, lyrics, song, ..Default::default() };
             if self.demo {
-                self.set_lyrics(Some(demo::lyrics()));
+                let mut l = demo::lyrics();
+                if std::env::var_os("UNSYNCED").is_some() {
+                    l.timing = Timing::None;
+                }
+                self.set_lyrics(Some(l));
                 self.words.searching = false;
             }
         }
@@ -641,7 +648,12 @@ impl App {
         let mut busy = false;
         // Floating lyrics leave a few seconds after the music stops
         let resting = settings.look == Look::Floating && self.paused.is_some_and(|p| p.elapsed().as_secs_f32() > 6.0);
-        let empty = settings.overlay_look.hide_empty && words.lyrics.is_none() && !words.searching;
+        // While a song's lyrics are looked for, the overlay stays as it was, so it doesn't come and go between songs
+        self.synced = match &words.lyrics {
+            Some(l) if l.timing != Timing::None => true,
+            _ => words.searching && self.synced,
+        };
+        let empty = settings.overlay_look.hide_unsynced && !self.synced;
         let want_main = settings.look != Look::Off && on && !resting && !empty;
         let want_island = settings.island && (on || self.placing);
         if want_main || want_island || main.shown > 0.0 || top.shown > 0.0 || self.prefs.open {
@@ -727,7 +739,10 @@ impl App {
             }
         } else {
             self.over = false;
-            self.placed.overlay = None;
+            // Gone only for this song, it still belongs in clips of the last one
+            if !empty {
+                self.placed.overlay = None;
+            }
             main.hide();
         }
 
@@ -1127,8 +1142,8 @@ impl App {
                     set(Key::Progress, "Progress Bar", ""),
                     set(Key::Credits, "Lyrics Source", "Says where the lyrics are from, at the bottom of the panel."),
                 ]),
-                ("When There Are No Lyrics", vec![
-                    set(Key::HideEmpty, "Hide the Overlay", "It comes back on the next song with lyrics."),
+                ("When There Are No Synced Lyrics", vec![
+                    set(Key::HideUnsynced, "Hide the Overlay", "It comes back by itself on the next song that has synced lyrics."),
                     set(Key::Notice, "No Lyrics Notice", ""),
                     set(Key::Skeleton, "Loading Skeleton", "Shows where lines will be while lyrics are being found."),
                 ]),
