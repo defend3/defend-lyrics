@@ -15,7 +15,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::core::{w, PWSTR};
 use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
-use windows::Win32::Foundation::{CloseHandle, RECT};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, RECT, SYSTEMTIME};
+use windows::Win32::Storage::FileSystem::FileTimeToLocalFileTime;
+use windows::Win32::System::Time::SystemTimeToFileTime;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::UI::Shell::{FOLDERID_Videos, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
@@ -184,6 +186,54 @@ pub fn ffmpeg() -> Option<PathBuf> {
 /// Hindsight calls up when a clip is saved, a moment after the button that ends it.
 const AFTER: f64 = 0.17;
 
+pub fn originals_folder() -> PathBuf {
+    pictures_folder().join("Originals")
+}
+
+/// Puts the finished video where the clip was. There's a whole file under the clip's name at every moment.
+fn swap(clip: &Path, new: &Path, keep: bool) -> anyhow::Result<()> {
+    if keep {
+        let to = originals_folder().join(clip.file_name().unwrap_or_default());
+        std::fs::create_dir_all(originals_folder())?;
+        // A second name for the same file takes no time and no space. Another drive needs a real copy.
+        if !to.exists() && std::fs::hard_link(clip, &to).is_err() {
+            std::fs::copy(clip, &to)?;
+        }
+    }
+    // Hindsight may be reading it
+    let mut left = 20;
+    while let Err(e) = std::fs::rename(new, clip) {
+        left -= 1;
+        anyhow::ensure!(left > 0, "{e}");
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    Ok(())
+}
+
+/// The date and time at the end of a clip's name, in seconds. A second clip in the same second has " (2)" after it.
+fn named_time(name: &str) -> Option<i64> {
+    let name = name.rsplit_once(" (").filter(|(_, n)| n.trim_end_matches(')').parse::<u32>().is_ok()).map_or(name, |(n, _)| n);
+    let at = name.get(name.len().checked_sub(19)?..)?;
+    let n: Vec<u16> = at.split([' ', '-']).map(|p| p.parse().ok()).collect::<Option<_>>()?;
+    let [y, mo, d, h, mi, s] = n[..] else { return None };
+    let t = SYSTEMTIME { wYear: y, wMonth: mo, wDay: d, wHour: h, wMinute: mi, wSecond: s, ..Default::default() };
+    let mut f = FILETIME::default();
+    unsafe { SystemTimeToFileTime(&t, &mut f) }.ok()?;
+    Some(((f.dwHighDateTime as i64) << 32 | f.dwLowDateTime as i64) / 10_000_000)
+}
+
+/// Whether a file is a clip Hindsight just saved. Trimmed and shrunk ones are new files too, but of
+/// something that happened earlier.
+fn just_saved(name: &str, made: SystemTime) -> bool {
+    let ticks = ((wall(made) + 11_644_473_600.0) * 1e7) as u64;
+    let (utc, mut local) = (FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 }, FILETIME::default());
+    if unsafe { FileTimeToLocalFileTime(&utc, &mut local) }.is_err() {
+        return false;
+    }
+    let made = ((local.dwHighDateTime as i64) << 32 | local.dwLowDateTime as i64) / 10_000_000;
+    named_time(name).is_some_and(|n| (made - n).abs() < 60)
+}
+
 /// Waits for clips and puts lyrics in them. `say` is told how that's going.
 pub fn watch(tape: Arc<Mutex<Tape>>, options: impl Fn() -> Settings, say: impl Fn(String)) {
     let started = SystemTime::now();
@@ -215,15 +265,30 @@ pub fn watch(tape: Arc<Mutex<Tape>>, options: impl Fn() -> Settings, say: impl F
                 continue;
             }
             let name = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+            if !just_saved(&name, made) {
+                continue;
+            }
             // A copy, so the rest of the app isn't kept waiting
             let tape = tape.lock().unwrap().clone();
             let end = wall(made) - AFTER;
             say(format!("Adding lyrics to {name}…"));
-            let tool = ffmpeg().filter(|_| set.in_clips == InClips::Video);
+            let tool = ffmpeg().filter(|_| set.in_clips != InClips::Animation);
+            let copy = folder.parent().unwrap_or(&folder).join("Exports").join(format!("{name} with lyrics.mp4"));
             let result = match &tool {
+                Some(f) if set.in_clips == InClips::Copy => crate::burn::burn(&tape, &set, f, &path, end, length, &copy).map(|m| (m, "It's in Hindsight's Exports folder.")),
                 Some(f) => {
-                    let out = folder.parent().unwrap_or(&folder).join("Exports").join(format!("{name} with lyrics.mp4"));
-                    crate::burn::burn(&tape, &set, f, &path, end, length, &out).map(|m| (m, "It's in Hindsight's Exports folder."))
+                    let new = path.with_extension("lyrics");
+                    crate::burn::burn(&tape, &set, f, &path, end, length, &new).and_then(|m| {
+                        if !m {
+                            return Ok((false, ""));
+                        }
+                        if let Err(e) = swap(&path, &new, set.keep_originals) {
+                            std::fs::create_dir_all(copy.parent().unwrap_or(&folder))?;
+                            std::fs::rename(&new, &copy).map_err(|_| e)?;
+                            return Ok((m, "The clip was in use, so a copy is in Hindsight's Exports folder."));
+                        }
+                        Ok((m, "Open it in Hindsight."))
+                    })
                 }
                 None => {
                     let out = pictures_folder().join(format!("{name} lyrics.png"));

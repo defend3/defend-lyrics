@@ -45,7 +45,7 @@ Colours come from the album cover, and nearly everything can be changed: fonts, 
 ## With Hindsight
 
 - When Hindsight's own island is on, this one sits under it and only adds what it lacks: lyrics, shuffle, repeat and volume.
-- Hindsight records the game without what's over it, so each clip you save gets a copy with the lyrics overlay and the island in it, where they were on your screen. Copies go to Hindsight's `Exports` folder and your clip stays as it is. To see them in Hindsight, use Scan in its Storage settings. This uses the FFmpeg that Hindsight comes with. A see-through animation to add by hand is still there as an option.
+- Hindsight records the game without what's over it, so the lyrics overlay and the island are added to each clip a few seconds after you save it, where they were on your screen. The clip as it was is kept in `Videos\defend lyrics\Originals`. This uses the FFmpeg that Hindsight comes with. A separate copy, or a see-through animation to add by hand, are there as options.
 
 Hindsight records just the game's window by default, so lyrics on screen aren't in the video. That's what the animation is for.
 

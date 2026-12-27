@@ -1246,16 +1246,16 @@ impl App {
             4 => {
                 let folder = hindsight::clips_folder(&s.clips_folder);
                 let state = self.clip_state.lock().unwrap().clone();
-                let animation = s.in_clips == InClips::Animation;
                 let found = if folder.exists() { "" } else { " This folder isn't there yet." };
                 vec![
                     ("Hindsight", vec![set(Key::WithHindsight, "Only While Hindsight Is Open", if self.hindsight.0 { "Hindsight is open." } else { "Hindsight is closed." })]),
                     ("Clips", vec![
-                        set(Key::Clips, "Lyrics in Clips", "Hindsight records the game without what's over it. Finished Video makes a copy of each new clip with the lyrics in it, where they were on your screen. Your clip stays as it is. Choose Nothing if Hindsight's Capture is set to Monitor, as that has them already."),
+                        set(Key::Clips, "Lyrics in Clips", "Hindsight records the game without what's over it, so this adds them to each new clip a few seconds after it's saved. Choose Nothing if Hindsight's Capture is set to Monitor, as that has them already."),
                         row(Key::ClipState, "Last Clip", &if state.is_empty() { "None yet. Save a clip while music is playing.".to_string() } else { state }, Control::None),
-                        set(Key::ClipOverlay, "Show the Lyrics Overlay", "In finished videos, when it was open."),
-                        set(Key::ClipIsland, "Show the Island", "In finished videos, when it was on."),
-                        row(Key::OpenPictures, if animation { "Lyrics for Clips" } else { "Finished Videos" }, if animation { "In Videos, in the folder defend lyrics." } else { "In Hindsight's Exports folder." }, Control::Button("Open Folder")),
+                        set(Key::ClipOverlay, "Show the Lyrics Overlay", "When it was open."),
+                        set(Key::ClipIsland, "Show the Island", "When it was on."),
+                        set(Key::KeepOriginals, "Keep the Originals", "Clips as they were before lyrics were added, in Videos, defend lyrics, Originals. They take up as much space again."),
+                        row(Key::OpenPictures, match s.in_clips { InClips::Copy => "Copies", InClips::Animation => "Lyrics for Clips", _ => "Originals" }, match s.in_clips { InClips::Copy => "In Hindsight's Exports folder. Hindsight shows them after a Scan in its Storage settings.", _ => "In Videos, in the folder defend lyrics." }, Control::Button("Open Folder")),
                         row(Key::ChooseClips, "Hindsight's Clips", &format!("{}.{found}", folder.display()), Control::Button("Choose…")),
                     ]),
                 ]
@@ -1339,8 +1339,9 @@ impl App {
                 Key::OpenPictures => {
                     let clips = hindsight::clips_folder(&self.settings.clips_folder);
                     let folder = match (self.settings.in_clips, clips.parent()) {
-                        (InClips::Animation, _) | (_, None) => hindsight::pictures_folder(),
-                        (_, Some(p)) => p.join("Exports"),
+                        (InClips::Copy, Some(p)) => p.join("Exports"),
+                        (InClips::Animation, _) => hindsight::pictures_folder(),
+                        _ => hindsight::originals_folder(),
                     };
                     let _ = std::fs::create_dir_all(&folder);
                     unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(folder.as_os_str()), None, None, SW_SHOWNORMAL) };

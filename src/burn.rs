@@ -68,7 +68,7 @@ pub fn burn(tape: &Tape, set: &Settings, ffmpeg: &Path, clip: &Path, end: f64, l
     let said = run(ffmpeg).arg("-i").arg(clip).output()?;
     let (w, h) = size_in(&String::from_utf8_lossy(&said.stderr)).context("not a video")?;
     std::fs::create_dir_all(out.parent().context("no folder")?)?;
-    let part = out.with_extension("part.mp4");
+    let part = out.with_extension("part");
 
     const ENCODERS: [&[&str]; 4] = [
         &["h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "20", "-b:v", "0"],
@@ -83,7 +83,7 @@ pub fn burn(tape: &Tape, set: &Settings, ffmpeg: &Path, clip: &Path, end: f64, l
         // -nostdin only stops FFmpeg from reading keys; the pictures still come in through the pipe
         c.args(["-f", "rawvideo", "-pix_fmt", "bgra", "-s", &format!("{w}x{h}"), "-r", &FPS.to_string(), "-i", "pipe:0"]);
         c.args(["-filter_complex", "[1:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[words];[0:v][words]overlay=eof_action=pass,format=yuv420p[v]"]);
-        c.args(["-map", "[v]", "-map", "0:a?", "-c:a", "copy", "-c:v"]).args(encoder).args(["-movflags", "+faststart"]).arg(&part);
+        c.args(["-map", "[v]", "-map", "0:a?", "-c:a", "copy", "-c:v"]).args(encoder).args(["-movflags", "+faststart", "-f", "mp4"]).arg(&part);
         let mut child = c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
         let mut pipe = child.stdin.take().context("no way in")?;
         // It stops reading when it can't use this encoder, and the next one gets a turn

@@ -74,8 +74,8 @@ choices!(
     Previous { End => "Show at the End", Hide => "Hide", Show => "Show" }
 );
 choices!(
-    /// What new clips get: a finished video with the lyrics in it, or an animation to add by hand.
-    InClips { Video => "Finished Video", Animation => "Separate Animation", Off => "Nothing" }
+    /// Where the lyrics go: in the clip itself, a copy of it, or an animation to add by hand.
+    InClips { Clip => "In the Clip", Copy => "In a Copy", Animation => "Separate Animation", Off => "Nothing" }
 );
 choices!(Align { Auto => "Automatic", Left => "Left", Middle => "Middle", Right => "Right" });
 choices!(Words { Bloom => "Bloom", Simple => "Simple" });
@@ -287,6 +287,7 @@ pub struct Settings {
     /// Sources this app's own search leaves out.
     pub sources_off: Vec<String>,
     pub in_clips: InClips,
+    pub keep_originals: bool,
     pub clip_overlay: bool,
     pub clip_island: bool,
     /// Where Hindsight saves clips, when that's not `Videos\Hindsight\Clips`.
@@ -322,7 +323,8 @@ impl Default for Settings {
             song_early: Default::default(),
             seek_early: false,
             sources_off: Vec::new(),
-            in_clips: InClips::Video,
+            in_clips: InClips::Clip,
+            keep_originals: true,
             clip_overlay: true,
             clip_island: true,
             clips_folder: String::new(),
@@ -340,7 +342,11 @@ fn path() -> PathBuf {
 
 impl Settings {
     pub fn load() -> Self {
-        let saved: serde_json::Value = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut saved: serde_json::Value = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        // How 2.1 saved it. Copies weren't seen in Hindsight, and nobody had picked them.
+        if saved["inClips"] == "video" {
+            saved["inClips"] = "clip".into();
+        }
         let mut s: Self = serde_json::from_value(saved.clone()).unwrap_or_default();
         // How 1.2.1 saved it
         if saved["islandLyrics"] == false && saved["islandLook"].is_null() {
