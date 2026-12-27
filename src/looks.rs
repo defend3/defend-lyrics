@@ -570,9 +570,15 @@ pub fn panel(p: &mut Painter, list: &mut List, back: &Backdrop, s: &Scene, w: f3
     } else if s.searching && !o.skeleton {
         false
     } else if s.searching {
-        for (i, part) in [0.85, 0.65, 0.9, 0.5, 0.76].into_iter().enumerate() {
+        // As many as there's room for, spread so the last one ends as far from the edge as the first starts
+        let (first, tall) = (area.y + 24.0, 26.0);
+        let room = (area.h - 48.0 - tall).max(0.0);
+        let gaps = (room / 52.0).round().max(1.0);
+        for i in 0..=gaps as usize {
+            let part = [0.85, 0.65, 0.9, 0.5, 0.76, 0.6, 0.82, 0.55][i % 8];
             let a = 0.12 + 0.05 * (s.clock * 3.0 - i as f32 * 0.6).sin();
-            p.round_rect(Rect::new(24.0, top + i as f32 * 52.0, (w - 48.0) * part, 26.0), 8.0, with(WHITE, a));
+            let wide = (w - 48.0) * part;
+            p.round_rect(Rect::new(24.0 + (w - 48.0 - wide) * aligned(o, 0.0), first + i as f32 * room / gaps, wide, tall), 8.0, with(WHITE, a));
         }
         true
     } else if !o.notice {

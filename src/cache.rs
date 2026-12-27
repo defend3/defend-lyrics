@@ -28,6 +28,10 @@ pub fn write(key: &str, text: &str) {
     let _ = std::fs::write(p, text);
 }
 
+pub fn remove(key: &str) {
+    let _ = std::fs::remove_file(path(key));
+}
+
 pub fn clear() {
     let _ = std::fs::remove_dir_all(dir("LOCALAPPDATA").join("cache"));
 }

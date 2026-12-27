@@ -5,7 +5,7 @@ use align::norm;
 use anyhow::{bail, Result};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -26,13 +26,17 @@ impl Meta {
 /// The sources and their names, best first.
 pub const SOURCES: [(&str, &str); 7] = [("amll", "AMLL TTML DB"), ("lrcred", "lrc.red"), ("unison", "Unison"), ("lyricsplus", "LyricsPlus"), ("deezer", "Deezer"), ("kugou", "KuGou"), ("lrclib", "LRCLIB")];
 
-/// Asked together, one wave after the other, each in priority order. The second is only asked
-/// when the first has no word timing.
-const WAVES: [&[&str]; 2] = [&["amll", "lrcred", "unison"], &["lyricsplus", "deezer", "kugou", "lrclib"]];
+/// Asked at once. LRCLIB is quick and has the lines of most songs, which can be up while word timing
+/// is looked for.
+const FIRST: [&str; 4] = ["amll", "lrcred", "unison", "lrclib"];
+/// The others get asked when those have no word timing, or are taking this long.
+const HEAD_START: Duration = Duration::from_millis(350);
 /// Their text is often wrong, so it's checked against line-synced lyrics when there are some.
 const CHECK_TEXT: [&str; 3] = ["deezer", "kugou", "lrclib"];
 /// How long better sources get once a lesser one already has word timing.
-const GRACE: Duration = Duration::from_millis(1200);
+const GRACE: Duration = Duration::from_millis(500);
+/// How long a LyricsPlus server gets before the next one is asked too.
+const NEXT_SERVER: Duration = Duration::from_millis(900);
 const LYRICSPLUS: [&str; 3] =
     ["https://lyricsplus.prjktla.my.id", "https://lyricsplus.binimum.org", "https://lyricsplus.prjktla.workers.dev"];
 
@@ -42,7 +46,13 @@ pub struct Found {
     pub failed: bool,
 }
 
-pub fn agent() -> ureq::Agent {
+/// One for everything, so connections that are already open get used again.
+pub fn agent() -> &'static ureq::Agent {
+    static ONE: OnceLock<ureq::Agent> = OnceLock::new();
+    ONE.get_or_init(new_agent)
+}
+
+fn new_agent() -> ureq::Agent {
     // Windows' own secure connections and certificates. ureq doesn't pick these by itself.
     let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
     ureq::Agent::config_builder()
@@ -166,31 +176,69 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
 
 type Answers = Vec<Lyrics>;
 
-/// The list of songs is kept for a week; each song is a file of its own.
-fn amll(m: &Meta) -> Result<Answers> {
-    const BASE: &str = "https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/spotify-lyrics";
-    let index = match crate::cache::read("amll-index", 7) {
-        Some(i) => i,
-        None => {
-            let i = get(&format!("{BASE}/index.jsonl"), &[])?.unwrap_or_default();
-            crate::cache::write("amll-index", &i);
-            i
-        }
-    };
+const AMLL: &str = "https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/spotify-lyrics";
+
+/// A song in AMLL's list: its file, artists, and names, each also the way they're compared.
+struct Listed {
+    id: String,
+    artist: String,
+    names: Vec<(String, String)>,
+}
+
+fn read_index(index: &str) -> Vec<Listed> {
     let values = |meta: &Value, key: &str| -> Vec<String> {
         let all = meta.as_array().into_iter().flatten().find(|p| p[0] == key);
         all.and_then(|p| p[1].as_array()).into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect()
     };
-    let title = norm(&clean_title(&m.title));
-    let id = index.lines().find_map(|l| {
+    let read = |l: &str| {
         let v: Value = serde_json::from_str(l).ok()?;
-        let artist = values(&v["metadata"], "artists").join(", ");
-        let names = values(&v["metadata"], "musicName");
-        let hit = names.iter().any(|n| norm(&clean_title(n)) == title && same_track(n, &artist, None, m));
-        hit.then(|| text(&v, "id").to_string())
-    });
+        let names = values(&v["metadata"], "musicName").into_iter().map(|n| (norm(&clean_title(&n)), n)).collect();
+        Some(Listed { id: text(&v, "id").into(), artist: values(&v["metadata"], "artists").join(", "), names })
+    };
+    index.lines().filter_map(read).collect()
+}
+
+/// The list of songs, read once and then kept in memory. It's 3 MB, so it's only fetched again
+/// after a week, and the old one does until the new one is here.
+fn listed() -> Result<Arc<Vec<Listed>>> {
+    static LIST: Mutex<Option<Arc<Vec<Listed>>>> = Mutex::new(None);
+    let mut list = LIST.lock().unwrap();
+    if let Some(l) = &*list {
+        return Ok(l.clone());
+    }
+    let fetch = || -> Result<String> {
+        let i = get(&format!("{AMLL}/index.jsonl"), &[])?.unwrap_or_default();
+        crate::cache::write("amll-index", &i);
+        Ok(i)
+    };
+    let index = match crate::cache::read("amll-index", 365) {
+        Some(i) => {
+            if crate::cache::read("amll-index", 7).is_none() {
+                std::thread::spawn(move || {
+                    if let Ok(i) = fetch() {
+                        *LIST.lock().unwrap() = Some(Arc::new(read_index(&i)));
+                    }
+                });
+            }
+            i
+        }
+        None => fetch()?,
+    };
+    let all = Arc::new(read_index(&index));
+    *list = Some(all.clone());
+    Ok(all)
+}
+
+/// Gets the slow parts out of the way before the first song needs them.
+pub fn warm_up() {
+    std::thread::spawn(|| drop(listed()));
+}
+
+fn amll(m: &Meta) -> Result<Answers> {
+    let title = norm(&clean_title(&m.title));
+    let id = listed()?.iter().find(|l| l.names.iter().any(|(n, full)| *n == title && same_track(full, &l.artist, None, m))).map(|l| l.id.clone());
     let Some(id) = id else { return Ok(vec![]) };
-    let xml = get(&format!("{BASE}/{id}.ttml"), &[])?.unwrap_or_default();
+    let xml = get(&format!("{AMLL}/{id}.ttml"), &[])?.unwrap_or_default();
     Ok(from_ttml(&xml, "AMLL TTML DB").into_iter().collect())
 }
 
@@ -242,10 +290,31 @@ fn unison(m: &Meta) -> Result<Answers> {
 fn lyricsplus(m: &Meta) -> Result<Answers> {
     let duration = if m.duration > 0.0 { m.duration.to_string() } else { String::new() };
     let params = [("title", m.title.as_str()), ("artist", &m.artist), ("album", &m.album), ("duration", &duration)];
+    // They're copies of each other: a slow one doesn't hold up the search
+    let (tx, rx) = mpsc::channel();
     let mut last = Ok(Value::Null);
-    for server in LYRICSPLUS {
-        last = json(&format!("{server}/v2/lyrics/get"), &params);
-        if last.is_ok() {
+    let mut waiting = 0;
+    let owned: Vec<(&'static str, String)> = params.iter().zip(["title", "artist", "album", "duration"]).map(|(p, k)| (k, p.1.to_string())).collect();
+    let mut servers = LYRICSPLUS.into_iter();
+    loop {
+        let more = servers.next();
+        if let Some(server) = more {
+            let (tx, owned) = (tx.clone(), owned.clone());
+            waiting += 1;
+            std::thread::spawn(move || {
+                let params: Vec<_> = owned.iter().map(|(k, v)| (*k, v.as_str())).collect();
+                drop(tx.send(json(&format!("{server}/v2/lyrics/get"), &params)))
+            });
+        } else if waiting == 0 {
+            break;
+        }
+        if let Ok(answer) = rx.recv_timeout(if more.is_some() { NEXT_SERVER } else { Duration::from_secs(8) }) {
+            waiting -= 1;
+            last = answer;
+            if last.is_ok() {
+                break;
+            }
+        } else if more.is_none() {
             break;
         }
     }
@@ -342,10 +411,10 @@ fn ask(name: &str, m: &Meta) -> Result<Answers> {
     }
 }
 
-/// What a wave's answers so far decide: the best word-synced lyrics, going by priority.
+/// What the answers so far decide: the best word-synced lyrics, going by priority.
 /// `late` stops waiting for sources that haven't answered.
-fn decide(wave: &[&str], got: &HashMap<&str, Answers>, text: Option<&Lyrics>, late: bool) -> Option<Lyrics> {
-    for name in wave {
+fn decide(sources: &[&str], got: &HashMap<&str, Answers>, text: Option<&Lyrics>, late: bool) -> Option<Lyrics> {
+    for name in sources {
         let Some(answers) = got.get(name) else {
             if late { continue } else { return None }
         };
@@ -369,54 +438,68 @@ fn best_line(answers: &[Lyrics], timing: Timing) -> Option<&Lyrics> {
     answers.iter().find(|l| l.timing == timing)
 }
 
-/// The best lyrics for a song. `partial` gets line-synced ones while word timing is looked for.
+/// The best lyrics for a song. `partial` gets the first ones that will do, while better are looked for.
 pub fn search(m: &Meta, off: &[String], partial: impl Fn(Lyrics)) -> Found {
+    let m = m.clone();
+    search_with(off, partial, move |name| ask(name, &m))
+}
+
+fn search_with(off: &[String], partial: impl Fn(Lyrics), ask: impl Fn(&'static str) -> Result<Answers> + Clone + Send + 'static) -> Found {
     let (mut lines, mut plain, mut failed): (Option<Lyrics>, Option<Lyrics>, bool) = (None, None, false);
-    for wave in WAVES {
-        let wave: Vec<&'static str> = wave.iter().copied().filter(|n| !off.iter().any(|o| o == n)).collect();
-        if wave.is_empty() {
-            continue;
+    let all: Vec<&'static str> = SOURCES.iter().map(|s| s.0).filter(|n| !off.iter().any(|o| o == n)).collect();
+    let (first, mut rest): (Vec<_>, Vec<_>) = all.iter().copied().partition(|n| FIRST.contains(n));
+    let (tx, rx) = mpsc::channel();
+    let start = |names: Vec<&'static str>| {
+        for name in names {
+            let (tx, ask) = (tx.clone(), ask.clone());
+            std::thread::spawn(move || drop(tx.send((name, ask(name)))));
         }
-        let (tx, rx) = mpsc::channel();
-        for name in wave.iter().copied() {
-            let (tx, m) = (tx.clone(), m.clone());
-            std::thread::spawn(move || drop(tx.send((name, ask(name, &m)))));
+    };
+    let begun = Instant::now();
+    let mut asked = first.len();
+    start(first);
+    let mut got: HashMap<&str, Answers> = HashMap::new();
+    let (mut deadline, mut shown): (Option<Instant>, bool) = (None, false);
+    loop {
+        if !rest.is_empty() && deadline.is_none() && (got.len() == asked || begun.elapsed() >= HEAD_START) {
+            asked += rest.len();
+            start(std::mem::take(&mut rest));
         }
-        drop(tx);
-        let mut got: HashMap<&str, Answers> = HashMap::new();
-        let mut deadline: Option<Instant> = None;
-        loop {
-            let wait = deadline.map_or(Duration::from_secs(20), |d| d.saturating_duration_since(Instant::now()));
-            let late = match rx.recv_timeout(wait) {
-                Ok((name, answer)) => {
-                    let answer = answer.unwrap_or_else(|_| {
-                        failed = true;
-                        vec![]
-                    });
-                    if lines.is_none() {
-                        lines = best_line(&answer, Timing::Line).cloned();
-                        if let Some(l) = &lines {
-                            partial(l.clone());
-                        }
-                    }
-                    plain = plain.or_else(|| best_line(&answer, Timing::None).cloned());
-                    if best_line(&answer, Timing::Word).is_some() {
-                        deadline.get_or_insert(Instant::now() + GRACE);
-                    }
-                    got.insert(name, answer);
-                    got.len() == wave.len()
-                }
-                Err(_) => true,
-            };
-            if let Some(l) = decide(&wave, &got, lines.as_ref(), late) {
-                return Found { lyrics: Some(l), failed: false };
-            }
-            if late {
-                break;
-            }
+        // Once there's word timing, the ones that weren't asked aren't needed
+        if got.len() == asked && (rest.is_empty() || deadline.is_some()) {
+            break;
+        }
+        let until = deadline.unwrap_or(begun + if rest.is_empty() { Duration::from_secs(20) } else { HEAD_START });
+        let answer = rx.recv_timeout(until.saturating_duration_since(Instant::now()));
+        let Ok((name, answer)) = answer else {
+            if deadline.is_some() || rest.is_empty() { break } else { continue }
+        };
+        let answer = answer.unwrap_or_else(|_| {
+            failed = true;
+            vec![]
+        });
+        let had_lines = lines.is_some();
+        lines = lines.or_else(|| best_line(&answer, Timing::Line).cloned());
+        plain = plain.or_else(|| best_line(&answer, Timing::None).cloned());
+        let word = best_line(&answer, Timing::Word).cloned();
+        if word.is_some() {
+            deadline.get_or_insert(Instant::now() + GRACE);
+        }
+        got.insert(name, answer);
+        if let Some(l) = decide(&all, &got, lines.as_ref(), false) {
+            return Found { lyrics: Some(l), failed: false };
+        }
+        // Something to read beats waiting
+        let now = word.filter(|_| !CHECK_TEXT.contains(&name)).or_else(|| lines.clone().filter(|_| !had_lines));
+        if let Some(l) = now.filter(|_| !shown) {
+            shown = true;
+            partial(l);
         }
     }
-    Found { lyrics: lines.or(plain), failed }
+    match decide(&all, &got, lines.as_ref(), true) {
+        Some(l) => Found { lyrics: Some(l), failed: false },
+        None => Found { lyrics: lines.or(plain), failed },
+    }
 }
 
 #[cfg(test)]
@@ -458,8 +541,37 @@ mod tests {
     fn a_slow_source_only_holds_back_lesser_ones_until_late() {
         let word = Lyrics { timing: Timing::Word, lines: vec![], credit: "Deezer".into() };
         let got = HashMap::from([("deezer", vec![word])]);
-        assert!(decide(WAVES[1], &got, None, false).is_none());
-        assert_eq!(decide(WAVES[1], &got, None, true).unwrap().credit, "Deezer");
+        assert!(decide(&["lyricsplus", "deezer"], &got, None, false).is_none());
+        assert_eq!(decide(&["lyricsplus", "deezer"], &got, None, true).unwrap().credit, "Deezer");
+    }
+
+    /// A made-up set of sources: how long each takes, and what it has.
+    fn race(have: &'static [(&str, u64, Option<Timing>)]) -> (Option<String>, Vec<Timing>, u128) {
+        let shown = std::cell::RefCell::new(vec![]);
+        let start = Instant::now();
+        let found = search_with(&[], |l| shown.borrow_mut().push(l.timing), |name| {
+            let Some((_, ms, timing)) = have.iter().find(|h| h.0 == name) else { return Ok(vec![]) };
+            std::thread::sleep(Duration::from_millis(*ms));
+            Ok(timing.map(|timing| Lyrics { timing, lines: vec![], credit: name.into() }).into_iter().collect())
+        });
+        (found.lyrics.map(|l| l.credit), shown.into_inner(), start.elapsed().as_millis())
+    }
+
+    #[test]
+    fn the_quickest_good_answer_wins() {
+        // The best source answers: nobody is waited for
+        let (who, _, ms) = race(&[("amll", 50, Some(Timing::Word)), ("lrcred", 3000, None), ("unison", 3000, None)]);
+        assert!(who.unwrap() == "amll" && ms < 300, "{ms}");
+        // Lines are up while word timing is still coming
+        let (who, shown, ms) = race(&[("lrclib", 50, Some(Timing::Line)), ("lyricsplus", 300, Some(Timing::Word))]);
+        assert!(who.unwrap() == "lyricsplus" && shown == [Timing::Line] && ms < 900, "{ms}");
+        // A slow better source only gets a moment
+        let (who, shown, ms) = race(&[("amll", 5000, None), ("lrcred", 50, Some(Timing::Word))]);
+        assert!(who.unwrap() == "lrcred" && shown == [Timing::Word] && ms < 1000, "{ms}");
+        // A slow first round doesn't hold up the second
+        let (who, _, ms) = race(&[("unison", 1500, None), ("lyricsplus", 100, Some(Timing::Word))]);
+        assert!(who.unwrap() == "lyricsplus" && ms < 1300, "{ms}");
+        assert_eq!(race(&[]).0, None);
     }
 }
 

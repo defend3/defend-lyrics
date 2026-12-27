@@ -188,10 +188,36 @@ struct Words {
     failed: u32,
     /// Which of defend's answers these are.
     sent: u64,
+    /// Counts the searches, and the song's length as the last one was told.
+    round: u32,
+    length: f64,
+}
+
+/// Lyrics kept from an earlier time a song played. Its length tells recordings of the same name apart.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Saved {
+    length: f64,
+    lyrics: Lyrics,
+}
+
+fn saved_as(m: &Meta) -> String {
+    format!("song {}\n{}", m.title.to_lowercase(), m.artist.to_lowercase())
+}
+
+fn saved(m: &Meta) -> Option<Lyrics> {
+    let s: Saved = serde_json::from_str(&cache::read(&saved_as(m), 30)?).ok()?;
+    (s.length == 0.0 || m.duration == 0.0 || (s.length - m.duration).abs() <= 3.0).then_some(s.lyrics)
+}
+
+fn save(m: &Meta, lyrics: &Lyrics) {
+    let s = Saved { length: m.duration, lyrics: lyrics.clone() };
+    cache::write(&saved_as(m), &serde_json::to_string(&s).unwrap_or_default());
 }
 
 struct Answer {
     key: String,
+    /// Which search it's from.
+    round: u32,
     lyrics: Option<Lyrics>,
     last: bool,
     failed: bool,
@@ -349,6 +375,7 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
         let tape = Arc::new(Mutex::new(Tape::default()));
         let options = Arc::new(Mutex::new(settings.clone()));
         if !demo {
+            sources::warm_up();
             let l = link.clone();
             std::thread::spawn(move || bridge::serve(l, bridge::PORT));
         }
@@ -516,6 +543,12 @@ impl App {
                 }
                 self.set_lyrics(Some(l));
                 self.words.searching = false;
+            } else if self.words.lyrics.is_none() {
+                // Played before: they're up right away
+                if let Some(l) = saved(&now.song.clone()) {
+                    self.set_lyrics(Some(l));
+                    self.words.searching = false;
+                }
             }
         }
         let waited = self.words.since.map_or(Duration::ZERO, |s| s.elapsed());
@@ -526,9 +559,15 @@ impl App {
         };
         if let Some((lyrics, n)) = sent {
             self.words.sent = n;
+            // Its first answer may be a lesser one, with the better to follow
+            let have = self.words.lyrics.as_ref().map(|l| l.timing);
+            let lyrics = lyrics.filter(|l| have.is_none_or(|h| l.timing >= h));
+            if let (Some(l), Some(n)) = (lyrics.as_ref().filter(|l| l.timing == Timing::Word), &self.now) {
+                save(&n.song, l);
+            }
             // When defend has nothing, this app still looks for itself
             if lyrics.is_some() || self.words.lyrics.is_none() {
-                self.words.searching = lyrics.is_none();
+                self.words.searching = lyrics.is_none() && self.words.lyrics.is_none();
                 self.set_lyrics(lyrics);
             }
             if self.words.searching && !self.words.asked {
@@ -537,13 +576,19 @@ impl App {
             }
         }
         // defend looks by itself. Without it, or if it stays silent, the search happens here.
-        let patience = if self.words.failed > 0 { 8.0 * self.words.failed as f64 } else if linked { 15.0 } else { 0.7 };
+        let patience = if self.words.failed > 0 { 8.0 * self.words.failed as f64 } else if linked { 1.5 } else { 0.25 };
+        // Windows can still say the last song's length for a moment, which finds nothing or the wrong recording
+        let length = self.now.as_ref().map_or(0.0, |n| n.song.duration);
+        if !linked && self.words.asked && self.words.failed == 0 && self.words.length > 0.0 && length > 0.0 && (length - self.words.length).abs() > 3.0 {
+            self.words.searching = true;
+            self.words.asked = false;
+        }
         if self.words.searching && !self.words.asked && !self.demo && waited.as_secs_f64() > patience {
             self.words.asked = true;
             self.search();
         }
         while let Ok(a) = self.answers.1.try_recv() {
-            if a.key == self.words.key && self.words.searching {
+            if a.key == self.words.key && a.round == self.words.round && self.words.searching {
                 if a.lyrics.is_some() {
                     self.set_lyrics(a.lyrics);
                 }
@@ -584,8 +629,11 @@ impl App {
     }
 
     fn set_lyrics(&mut self, lyrics: Option<Lyrics>) {
-        self.words.lyrics = lyrics.map(Arc::new);
-        self.words.id += 1;
+        // The same ones again shouldn't make the list start over
+        if lyrics.is_none() || lyrics.as_ref() != self.words.lyrics.as_deref() {
+            self.words.lyrics = lyrics.map(Arc::new);
+            self.words.id += 1;
+        }
         let mut t = self.tape.lock().unwrap();
         if t.lyrics.len() > 40 {
             t.lyrics.clear();
@@ -596,19 +644,21 @@ impl App {
         }
     }
 
-    fn search(&self) {
+    fn search(&mut self) {
         let Some(now) = &self.now else { return };
+        self.words.round += 1;
+        self.words.length = now.song.duration;
+        let round = self.words.round;
         let (key, song, tx) = (now.key.clone(), now.song.clone(), self.answers.0.clone());
         let off = self.settings.sources_off.clone();
         std::thread::spawn(move || {
-            let saved = |m: &Meta| format!("lyrics {} {} {}", m.title, m.artist, m.duration.round());
-            let send = |lyrics, last, failed| drop(tx.send(Answer { key: key.clone(), lyrics, last, failed }));
-            if let Some(l) = cache::read(&saved(&song), 14).and_then(|t| serde_json::from_str(&t).ok()) {
+            let send = |lyrics, last, failed| drop(tx.send(Answer { key: key.clone(), round, lyrics, last, failed }));
+            if let Some(l) = saved(&song) {
                 return send(Some(l), true, false);
             }
             let found = sources::search(&song, &off, |l| send(Some(l), false, false));
             if let (Some(l), false) = (&found.lyrics, found.failed) {
-                cache::write(&saved(&song), &serde_json::to_string(l).unwrap_or_default());
+                save(&song, l);
             }
             send(found.lyrics, true, found.failed);
         });
@@ -1352,7 +1402,9 @@ impl App {
 
     /// Looks for the lyrics again.
     fn refresh(&mut self) {
-        cache::clear();
+        if let Some(n) = &self.now {
+            cache::remove(&saved_as(&n.song));
+        }
         self.press(Command::Refresh);
         let sent = self.link.lock().unwrap().sent;
         if let Some(n) = &self.now {

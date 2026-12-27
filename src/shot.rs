@@ -40,6 +40,7 @@ pub fn take(args: &[String]) -> Result<()> {
         _ => looks::ISLAND,
     };
     let mouse = std::env::var("MOUSE").ok().and_then(|m| m.split_once(',').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?))));
+    let loading = std::env::var_os("LOADING").is_some();
     let start = std::time::Instant::now();
     for i in 0..=90 {
         let time = at - (90 - i) as f64 / 60.0;
@@ -47,7 +48,7 @@ pub fn take(args: &[String]) -> Result<()> {
         if let Some((a, t)) = std::env::var("NAME").ok().and_then(|n| n.split_once('|').map(|(a, t)| (a.to_string(), t.to_string()))) {
             (now.song.artist, now.song.title) = (a, t);
         }
-        let s = Scene { now: Some(&now), time, lyrics: Some(&lyrics), lyrics_id: 1, searching: false, failed: false, art: Some(&art), o: &set.overlay_look, i: &set.island_look, trim: true, mouse, dt: 1.0 / 60.0, clock: time as f32 };
+        let s = Scene { now: Some(&now), time, lyrics: (!loading).then_some(&lyrics), lyrics_id: 1, searching: loading, failed: false, art: Some(&art), o: &set.overlay_look, i: &set.island_look, trim: true, mouse, dt: 1.0 / 60.0, clock: time as f32 };
         if let Some(steps) = std::env::var("WHEEL").ok().and_then(|w| w.parse::<f32>().ok()).filter(|_| (30..40).contains(&i)) {
             list.wheel(steps / 10.0);
         }
