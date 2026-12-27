@@ -902,8 +902,8 @@ impl Island {
         if !docked && look.cover {
             let (small_art, small_in) = if card { (48.0, 9.0) } else { (26.0, 5.5) };
             let (art, inset) = (small_art + (54.0 - small_art) * e, small_in + (18.0 - small_in) * e);
-            // Open, it's a square, as covers are, with nothing cut off
-            let corner = (small_art / 2.0 * (1.0 - e)).max(0.0);
+            // Open, it's a square with corners just soft enough to leave the cover whole
+            let corner = (small_art / 2.0 * (1.0 - e) + 7.0 * e).max(0.0);
             cover(p, s, Rect::new(r.x + inset, r.y + inset, art, art), corner);
         }
         p.clip(r.grow(-1.0));
