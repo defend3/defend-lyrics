@@ -20,7 +20,7 @@ use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_LOWEST};
+use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_BELOW_NORMAL};
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::*;
@@ -214,6 +214,27 @@ fn save(m: &Meta, lyrics: &Lyrics) {
     cache::write(&saved_as(m), &serde_json::to_string(&s).unwrap_or_default());
 }
 
+/// How the last clip went, or is going.
+#[derive(Default)]
+struct ClipState {
+    text: String,
+    part: Option<f32>,
+    at: Option<Instant>,
+}
+
+impl ClipState {
+    /// For the island: how far it is, and for a moment how it went.
+    fn notice(&self) -> Option<String> {
+        match self.part {
+            Some(p) => Some(format!("Adding lyrics to your clip  ·  {:.0}%", p * 100.0)),
+            None if self.at?.elapsed() > Duration::from_secs(6) => None,
+            None if self.text.contains("has its lyrics") => Some("Your clip is ready to watch".into()),
+            None if self.text.starts_with("Couldn't") => Some("Couldn't add lyrics to your clip".into()),
+            None => None,
+        }
+    }
+}
+
 struct Answer {
     key: String,
     /// Which search it's from.
@@ -264,7 +285,7 @@ pub struct App {
     dock: f32,
     tray: NOTIFYICONDATAW,
     /// How the last clip went.
-    clip_state: Arc<Mutex<String>>,
+    clip_state: Arc<Mutex<ClipState>>,
     /// Where everything is on the screen, for the clips.
     placed: Placed,
     demo: bool,
@@ -380,16 +401,16 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
             std::thread::spawn(move || bridge::serve(l, bridge::PORT));
         }
         let (t, o, h) = (tape.clone(), options.clone(), main.hwnd.0 as isize);
-        let clip_state = Arc::new(Mutex::new(String::new()));
+        let clip_state = Arc::new(Mutex::new(ClipState::default()));
         let told = clip_state.clone();
         std::thread::spawn(move || {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let options = || o.lock().unwrap().clone();
-            let say = |text: String| {
-                *told.lock().unwrap() = text;
+            let say = |text: String, part: Option<f32>| {
+                *told.lock().unwrap() = ClipState { text, part, at: Some(Instant::now()) };
                 let _ = PostMessageW(Some(HWND(h as _)), CLIP_READY, WPARAM(0), LPARAM(0));
             };
-            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
             hindsight::watch(t, options, say);
         });
         let mut app = App {
@@ -839,6 +860,7 @@ impl App {
             island.mouse = seen.then_some(mouse);
             top.click_through(!(over || island.held.is_some() || self.placing));
             island.lyrics_open = settings.look != Look::Off;
+            island.notice = self.clip_state.lock().unwrap().notice().filter(|_| settings.clip_notice);
             if top.painter.begin(w, h).is_ok() {
                 busy |= island.draw(&mut top.painter, back, &scene);
                 if self.placing {
@@ -952,7 +974,7 @@ impl App {
                 return false;
             }
             Event::Clip => {
-                let text = self.clip_state.lock().unwrap().clone();
+                let text = self.clip_state.lock().unwrap().text.clone();
                 if self.settings.tray && text.contains("has its lyrics") {
                     self.balloon("Your clip is ready", &text);
                 }
@@ -1245,15 +1267,16 @@ impl App {
             ],
             4 => {
                 let folder = hindsight::clips_folder(&s.clips_folder);
-                let state = self.clip_state.lock().unwrap().clone();
+                let state = self.clip_state.lock().unwrap().text.clone();
                 let found = if folder.exists() { "" } else { " This folder isn't there yet." };
                 vec![
                     ("Hindsight", vec![set(Key::WithHindsight, "Only While Hindsight Is Open", if self.hindsight.0 { "Hindsight is open." } else { "Hindsight is closed." })]),
                     ("Clips", vec![
-                        set(Key::Clips, "Lyrics in Clips", "Hindsight records the game without what's over it, so this adds them to each new clip a few seconds after it's saved. Choose Nothing if Hindsight's Capture is set to Monitor, as that has them already."),
+                        set(Key::Clips, "Lyrics in Clips", "Hindsight records the game without what's over it, so this adds them to each new clip a few seconds after it's saved. Wait for that before you open it. Choose Nothing if Hindsight's Capture is set to Monitor, as that has them already."),
                         row(Key::ClipState, "Last Clip", &if state.is_empty() { "None yet. Save a clip while music is playing.".to_string() } else { state }, Control::None),
                         set(Key::ClipOverlay, "Show the Lyrics Overlay", "When it was open."),
                         set(Key::ClipIsland, "Show the Island", "When it was on."),
+                        set(Key::ClipNotice, "Progress on the Island", "It shows how far a clip is, and when it's ready to watch."),
                         set(Key::KeepOriginals, "Keep the Originals", "Clips as they were before lyrics were added, in Videos, defend lyrics, Originals. They take up as much space again."),
                         row(Key::OpenPictures, match s.in_clips { InClips::Copy => "Copies", InClips::Animation => "Lyrics for Clips", _ => "Originals" }, match s.in_clips { InClips::Copy => "In Hindsight's Exports folder. Hindsight shows them after a Scan in its Storage settings.", _ => "In Videos, in the folder defend lyrics." }, Control::Button("Open Folder")),
                         row(Key::ChooseClips, "Hindsight's Clips", &format!("{}.{found}", folder.display()), Control::Button("Choose…")),

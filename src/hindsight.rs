@@ -162,7 +162,7 @@ pub fn picture(tape: &Tape, o: &OverlayLook, case: Case, end: f64, length: f64, 
 }
 
 /// Every video in a folder. Hindsight keeps each game's clips in a folder of their own.
-fn videos_in(folder: &Path, deep: usize, out: &mut Vec<PathBuf>) {
+fn videos_in(folder: &Path, deep: usize, out: &mut Vec<(PathBuf, SystemTime)>) {
     for f in std::fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = f.path();
         if path.is_dir() {
@@ -170,7 +170,10 @@ fn videos_in(folder: &Path, deep: usize, out: &mut Vec<PathBuf>) {
                 videos_in(&path, deep - 1, out);
             }
         } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4")) {
-            out.push(path);
+            // What the folder itself says is enough here, and spares opening every clip there is
+            if let Ok(m) = f.metadata() {
+                out.push((path, m.created().or(m.modified()).unwrap_or(UNIX_EPOCH)));
+            }
         }
     }
 }
@@ -235,12 +238,12 @@ fn just_saved(name: &str, made: SystemTime) -> bool {
 }
 
 /// Waits for clips and puts lyrics in them. `say` is told how that's going.
-pub fn watch(tape: Arc<Mutex<Tape>>, options: impl Fn() -> Settings, say: impl Fn(String)) {
+pub fn watch(tape: Arc<Mutex<Tape>>, options: impl Fn() -> Settings, say: impl Fn(String, Option<f32>)) {
     let started = SystemTime::now();
     let mut done: HashSet<PathBuf> = HashSet::new();
     let mut sizes: HashMap<PathBuf, u64> = HashMap::new();
     loop {
-        std::thread::sleep(Duration::from_secs(2));
+        std::thread::sleep(Duration::from_millis(600));
         let set = options();
         if set.in_clips == InClips::Off {
             continue;
@@ -248,12 +251,11 @@ pub fn watch(tape: Arc<Mutex<Tape>>, options: impl Fn() -> Settings, say: impl F
         let folder = clips_folder(&set.clips_folder);
         let mut clips = Vec::new();
         videos_in(&folder, 2, &mut clips);
-        for path in clips {
-            let Ok(meta) = path.metadata() else { continue };
-            let made = meta.created().or(meta.modified()).unwrap_or(UNIX_EPOCH);
+        for (path, made) in clips {
             if made < started || done.contains(&path) {
                 continue;
             }
+            let Ok(meta) = path.metadata() else { continue };
             // Still being written while it grows
             if sizes.insert(path.clone(), meta.len()) != Some(meta.len()) {
                 continue;
@@ -271,14 +273,15 @@ pub fn watch(tape: Arc<Mutex<Tape>>, options: impl Fn() -> Settings, say: impl F
             // A copy, so the rest of the app isn't kept waiting
             let tape = tape.lock().unwrap().clone();
             let end = wall(made) - AFTER;
-            say(format!("Adding lyrics to {name}…"));
+            let part = |p: f32| say(format!("Adding lyrics to {name}, {:.0}% done.", p * 100.0), Some(p));
+            part(0.0);
             let tool = ffmpeg().filter(|_| set.in_clips != InClips::Animation);
             let copy = folder.parent().unwrap_or(&folder).join("Exports").join(format!("{name} with lyrics.mp4"));
             let result = match &tool {
-                Some(f) if set.in_clips == InClips::Copy => crate::burn::burn(&tape, &set, f, &path, end, length, &copy).map(|m| (m, "It's in Hindsight's Exports folder.")),
+                Some(f) if set.in_clips == InClips::Copy => crate::burn::burn(&tape, &set, f, &path, end, length, &copy, &part).map(|m| (m, "It's in Hindsight's Exports folder.")),
                 Some(f) => {
                     let new = path.with_extension("lyrics");
-                    crate::burn::burn(&tape, &set, f, &path, end, length, &new).and_then(|m| {
+                    crate::burn::burn(&tape, &set, f, &path, end, length, &new, &part).and_then(|m| {
                         if !m {
                             return Ok((false, ""));
                         }
@@ -300,7 +303,7 @@ pub fn watch(tape: Arc<Mutex<Tape>>, options: impl Fn() -> Settings, say: impl F
                 Ok((true, place)) => format!("{name} has its lyrics. {place}"),
                 Ok((false, _)) => format!("Nothing was playing during {name}."),
                 Err(e) => format!("Couldn't add lyrics to {name}: {e}"),
-            });
+            }, None);
         }
     }
 }

@@ -89,6 +89,7 @@ pub enum Key {
     ClipOverlay,
     ClipIsland,
     KeepOriginals,
+    ClipNotice,
     ClipState,
     OpenPictures,
     ChooseClips,

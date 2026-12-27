@@ -288,6 +288,8 @@ pub struct Settings {
     pub sources_off: Vec<String>,
     pub in_clips: InClips,
     pub keep_originals: bool,
+    /// The island tells how a clip is coming along.
+    pub clip_notice: bool,
     pub clip_overlay: bool,
     pub clip_island: bool,
     /// Where Hindsight saves clips, when that's not `Videos\Hindsight\Clips`.
@@ -325,6 +327,7 @@ impl Default for Settings {
             sources_off: Vec::new(),
             in_clips: InClips::Clip,
             keep_originals: true,
+            clip_notice: true,
             clip_overlay: true,
             clip_island: true,
             clips_folder: String::new(),

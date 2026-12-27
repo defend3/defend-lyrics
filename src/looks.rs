@@ -705,6 +705,8 @@ pub struct Island {
     glow: [f32; 10],
     /// Whether the lyrics overlay is open, and the button just pressed that's for the app itself.
     pub lyrics_open: bool,
+    /// Said instead of the song's name for a while.
+    pub notice: Option<String>,
     pub pressed: Option<Hit>,
     volume: f32,
     list: List,
@@ -844,10 +846,11 @@ impl Island {
             At::After(i) if s.time >= l.lines[i].start && s.time < l.lines[i].end + 2.0 => Some((l, i)),
             _ => None,
         });
-        let line = line.filter(|_| s.playing() && look.shows == Shows::Lyrics);
+        let line = line.filter(|_| s.playing() && look.shows == Shows::Lyrics && self.notice.is_none());
         // Hindsight's island already has the song's name, so under it only the bars are left
-        let bare = docked && look.shows != Shows::Lyrics;
-        let (title, artist) = s.title(look.main_artist);
+        let bare = docked && look.shows != Shows::Lyrics && self.notice.is_none();
+        let (song, by) = s.title(look.main_artist);
+        let (title, artist) = self.notice.clone().map_or_else(|| (song.clone(), by.clone()), |n| (n, String::new()));
         let name = if artist.is_empty() { title.clone() } else { format!("{artist}  ·  {title}") };
         let size = if card { 17.0 } else { 15.5 };
         let total = look.width.clamp(160.0, 480.0);
@@ -971,7 +974,7 @@ impl Island {
         }
         let shown = ((e - 0.4) / 0.6).clamp(0.0, 1.0);
         if shown > 0.0 {
-            moving |= self.controls(p, s, r, shown, &title, &artist);
+            moving |= self.controls(p, s, r, shown, &song, &by);
         }
         p.unclip();
         moving

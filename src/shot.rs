@@ -112,11 +112,11 @@ pub fn burn(args: &[String]) -> Result<()> {
     let look = match look.as_str() { "glass" => Look::Glass, "panel" => Look::Panel, _ => Look::Floating };
     tape.placed = Some(Placed {
         overlay: Some((look, Spot { screen, at: (1400, 420), scale: 1.0, w: 460.0, h: 560.0 })),
-        island: Some(Spot { screen, at: (760, 0), scale: 1.0, w: 400.0, h: 220.0 }),
+        island: Some(Spot { screen, at: (700, 0), scale: 1.0, w: 520.0, h: 290.0 }),
         docked: false,
         up: false,
     });
-    let made = crate::burn::burn(&tape, &Default::default(), Path::new(ffmpeg), Path::new(clip), 1000.0 + length, length, Path::new(out));
+    let made = crate::burn::burn(&tape, &Default::default(), Path::new(ffmpeg), Path::new(clip), 1000.0 + length, length, Path::new(out), &|_| {});
     std::fs::write(format!("{out}.txt"), format!("{made:?}"))?;
     Ok(())
 }
