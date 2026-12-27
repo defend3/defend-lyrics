@@ -264,6 +264,8 @@ pub struct Settings {
     pub motion: Motion,
     /// For every word the app shows, lyrics included.
     pub case: Case,
+    /// Leaves out what's in brackets.
+    pub hide_adlibs: bool,
     pub rate: Rate,
     /// Draw with the graphics card rather than the processor.
     pub gpu: bool,
@@ -312,6 +314,7 @@ impl Default for Settings {
             island_look: Default::default(),
             motion: Default::default(),
             case: Case::Normal,
+            hide_adlibs: false,
             rate: Rate::Screen,
             gpu: false,
             tray: false,

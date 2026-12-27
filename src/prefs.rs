@@ -23,6 +23,7 @@ pub enum Key {
     Glow,
     Swell,
     Merge,
+    HideAdlibs,
     Pace,
     Romanize,
     Source(usize),

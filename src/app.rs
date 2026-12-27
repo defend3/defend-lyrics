@@ -178,7 +178,11 @@ fn screen(at: Option<(i32, i32)>) -> Screen {
 #[derive(Default)]
 struct Words {
     key: String,
+    /// The lyrics as they're shown, and as they were found.
     lyrics: Option<Arc<Lyrics>>,
+    found: Option<Arc<Lyrics>>,
+    /// Whether ad-libs are left out of the shown ones.
+    trimmed: bool,
     id: u64,
     searching: bool,
     since: Option<Instant>,
@@ -555,12 +559,20 @@ impl App {
         if self.words.key != now.key {
             let song = (now.song.title.clone(), now.song.artist.clone());
             // The same song under another name, once defend connects: its lyrics can stay up meanwhile
-            let lyrics = if song == self.words.song { self.words.lyrics.take() } else { None };
-            self.words = Words { key: now.key.clone(), searching: true, since: Some(Instant::now()), id: self.words.id + 1, lyrics, song, ..Default::default() };
+            let same = song == self.words.song;
+            let (lyrics, found) = if same { (self.words.lyrics.take(), self.words.found.take()) } else { (None, None) };
+            let trimmed = self.words.trimmed;
+            self.words = Words { key: now.key.clone(), searching: true, since: Some(Instant::now()), id: self.words.id + 1, lyrics, found, trimmed, song, ..Default::default() };
             if self.demo {
                 let mut l = demo::lyrics();
                 if std::env::var_os("UNSYNCED").is_some() {
                     l.timing = Timing::None;
+                }
+                if std::env::var_os("ADLIBS").is_some() {
+                    for line in &mut l.lines {
+                        let (start, end) = (line.end - 0.3, line.end);
+                        line.syllables.push(crate::lyrics::Syllable { text: "(yeah)".into(), start, end, joined: false, roman: None });
+                    }
                 }
                 self.set_lyrics(Some(l));
                 self.words.searching = false;
@@ -571,6 +583,10 @@ impl App {
                     self.words.searching = false;
                 }
             }
+        }
+        if self.words.trimmed != self.settings.hide_adlibs {
+            self.trim_lyrics();
+            self.keep_for_clips();
         }
         let waited = self.words.since.map_or(Duration::ZERO, |s| s.elapsed());
         let (linked, sent) = {
@@ -651,10 +667,22 @@ impl App {
 
     fn set_lyrics(&mut self, lyrics: Option<Lyrics>) {
         // The same ones again shouldn't make the list start over
-        if lyrics.is_none() || lyrics.as_ref() != self.words.lyrics.as_deref() {
-            self.words.lyrics = lyrics.map(Arc::new);
-            self.words.id += 1;
+        if lyrics.is_none() || lyrics.as_ref() != self.words.found.as_deref() {
+            self.words.found = lyrics.map(Arc::new);
+            self.trim_lyrics();
         }
+        self.keep_for_clips();
+    }
+
+    /// Makes the shown lyrics from the found ones.
+    fn trim_lyrics(&mut self) {
+        let w = &mut self.words;
+        w.trimmed = self.settings.hide_adlibs;
+        w.lyrics = w.found.as_ref().map(|l| if w.trimmed { Arc::new(l.without_adlibs()) } else { l.clone() });
+        w.id += 1;
+    }
+
+    fn keep_for_clips(&mut self) {
         let mut t = self.tape.lock().unwrap();
         if t.lyrics.len() > 40 {
             t.lyrics.clear();
@@ -1173,6 +1201,7 @@ impl App {
                     ]),
                     ("Words", vec![
                         set(Key::Words, "Visual Style", "Bloom lifts words as they're sung and makes held letters swell and glow. Simple only lights them."),
+                        set(Key::HideAdlibs, "Hide Ad-libs", "Leaves out anything in ( ), like (yeah) and (ooh). The rest keeps its timing."),
                         set(Key::Merge, "Join Split Words", "Shows a word sung in syllables as one word. Steadily Sung keeps only words with no gap and an even pace; Held Words only those long enough to light up letter by letter."),
                         set(Key::Pace, "Keep Syllable Pace", "A word that lights up letter by letter follows each syllable's timing."),
                         set(Key::Lift, "Word Lift", "How far words rise as they're sung."),

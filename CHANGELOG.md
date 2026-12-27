@@ -2,6 +2,9 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.3.0.
 
+## 2.2.0
+- New setting: Hide Ad-libs, which leaves out anything in ( )
+
 ## 2.1.9
 - A line on the island stays until its last word is fully lit, also when the next one follows right away
 

@@ -75,7 +75,63 @@ pub fn whole_line(text: &str, start: f64, end: f64) -> Line {
     Line { start, end, opposite: false, syllables: vec![syllable] }
 }
 
+/// What's outside of brackets. `inside` says whether it starts in them, and is left as it ends.
+fn unbracketed(text: &str, inside: &mut bool) -> String {
+    text.chars().filter(|c| match c {
+        '(' | '（' => {
+            *inside = true;
+            false
+        }
+        ')' | '）' => {
+            *inside = false;
+            false
+        }
+        _ => !*inside,
+    }).collect()
+}
+
+/// Whether the first bracket is one that closes, so what it closes began earlier.
+fn closes_first(text: &str) -> bool {
+    text.chars().find(|c| "()（）".contains(*c)).is_some_and(|c| c == ')' || c == '）')
+}
+
 impl Lyrics {
+    /// Without ad-libs, the things in brackets that are sung behind the words. The rest keeps its timing.
+    pub fn without_adlibs(&self) -> Self {
+        let mut lines: Vec<Line> = vec![];
+        let mut open = false;
+        for l in &self.lines {
+            // Brackets may run on over several lines, but one that's never closed only counts for its own
+            let mut inside = open && closes_first(&l.text());
+            let mut kept: Vec<Syllable> = vec![];
+            for s in &l.syllables {
+                let text = unbracketed(&s.text, &mut inside);
+                let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                if text == s.text {
+                    kept.push(s.clone());
+                } else if text.chars().any(char::is_alphanumeric) {
+                    let roman = s.roman.as_ref().map(|(r, joined)| (unbracketed(r, &mut false).trim().to_string(), *joined)).filter(|r| !r.0.is_empty());
+                    kept.push(Syllable { text, roman, ..s.clone() });
+                } else if let Some(k) = kept.last_mut() {
+                    // The word before it ends here
+                    k.joined = false;
+                    k.roman.iter_mut().for_each(|r| r.1 = false);
+                }
+            }
+            open = inside;
+            // Only what was sung between the words may be left, like a comma
+            if !kept.iter().any(|s| s.text.chars().any(char::is_alphanumeric)) {
+                continue;
+            }
+            if kept.len() == l.syllables.len() {
+                lines.push(Line { syllables: kept, ..l.clone() });
+            } else {
+                lines.extend(line_of(kept, l.opposite));
+            }
+        }
+        if lines.is_empty() { self.clone() } else { Self { lines, ..self.clone() } }
+    }
+
     /// The best kind of lyrics these lines make: without a line of several syllables it is not word sync.
     pub fn new(mut lines: Vec<Line>, credit: &str) -> Option<Self> {
         if lines.is_empty() {
@@ -380,5 +436,19 @@ mod tests {
         assert_eq!([2.9, 2.99, 3.01].map(shown), [0, 0, 1]);
         assert_eq!([4.9, 5.75].map(shown), [1, 2]);
         assert_eq!([6.9, 7.2, 7.3].map(shown), [2, 2, 3]);
+    }
+
+    #[test]
+    fn adlibs_can_be_left_out() {
+        let words = |start: f64, text: &str| line_of(text.split(' ').enumerate().map(|(i, w)| s(w, start + i as f64, start + i as f64 + 1.0, false)).collect(), false).unwrap();
+        let shown = |lines: Vec<Line>| Lyrics { timing: Timing::Word, lines, credit: String::new() }.without_adlibs();
+        let l = shown(vec![words(0.0, "Go hard (go hard) tonight (yeah)"), words(10.0, "(Ooh, ooh)"), words(20.0, "Stay（ah）"), words(30.0, "Up (all"), words(40.0, "night) long"), words(50.0, "Left (open"), words(60.0, "but fine")]);
+        assert_eq!(l.lines.iter().map(Line::text).collect::<Vec<_>>(), ["Go hard tonight", "Stay", "Up", "long", "Left", "but fine"]);
+        // What stays keeps its time, and the line ends with it
+        assert_eq!((l.lines[0].syllables[2].start, l.lines[0].start, l.lines[0].end), (4.0, 0.0, 5.0));
+        let whole = shown(vec![whole_line("Go hard (go hard) tonight", 2.0, 5.0)]);
+        assert_eq!((whole.lines[0].text(), whole.lines[0].end), ("Go hard tonight".into(), 5.0));
+        // A song that's all in brackets keeps them
+        assert_eq!(shown(vec![words(0.0, "(La la)")]).lines.len(), 1);
     }
 }
