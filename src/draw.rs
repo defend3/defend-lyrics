@@ -86,6 +86,8 @@ pub struct Painter {
     pictures: HashMap<&'static str, (u64, ID2D1Bitmap)>,
     /// Everything drawn is this much bigger, for the screen's scaling and the size setting.
     pub scale: f32,
+    /// Where it's drawn from, in pixels.
+    origin: (f32, f32),
     pub case: Case,
 }
 
@@ -198,13 +200,18 @@ impl Painter {
                 &D2D1_STROKE_STYLE_PROPERTIES { startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, dashCap: D2D1_CAP_STYLE_ROUND, lineJoin: D2D1_LINE_JOIN_ROUND, miterLimit: 1.0, ..Default::default() },
                 None,
             )?;
-            Ok(Self { d2d, rt, dw, family: family.into(), fonts: own, round, outlines: HashMap::new(), canvas: None, shaped: HashMap::new(), pictures: HashMap::new(), scale: 1.0, case: Case::Normal })
+            Ok(Self { d2d, rt, dw, family: family.into(), fonts: own, round, outlines: HashMap::new(), canvas: None, shaped: HashMap::new(), pictures: HashMap::new(), scale: 1.0, origin: (0.0, 0.0), case: Case::Normal })
         }
     }
 
     /// Starts a picture of this many units (pixels before `scale`).
     pub fn begin(&mut self, w: f32, h: f32) -> Result<()> {
-        let size = ((w * self.scale).ceil() as i32, (h * self.scale).ceil() as i32);
+        self.origin = (0.0, 0.0);
+        self.begin_pixels((w * self.scale).ceil() as i32, (h * self.scale).ceil() as i32)
+    }
+
+    pub fn begin_pixels(&mut self, w: i32, h: i32) -> Result<()> {
+        let size = (w, h);
         unsafe {
             if self.canvas.as_ref().map(|c| c.size) != Some(size) {
                 self.canvas = None;
@@ -257,10 +264,28 @@ impl Painter {
             .collect()
     }
 
+    /// Everything after this is drawn at another place and size.
+    pub fn put(&mut self, scale: f32, origin: (f32, f32)) {
+        (self.scale, self.origin) = (scale, origin);
+        self.place(1.0, 0.0, 0.0);
+    }
+
+    /// The picture as blue green red alpha, with colors as they are rather than dimmed by their alpha.
+    pub fn straight(&self, out: &mut Vec<u8>) {
+        let Some(c) = &self.canvas else { return };
+        let px = unsafe { std::slice::from_raw_parts(c.bits, (c.size.0 * c.size.1 * 4) as usize) };
+        out.clear();
+        out.extend_from_slice(px);
+        for p in out.chunks_exact_mut(4).filter(|p| p[3] != 0 && p[3] != 255) {
+            let a = p[3] as u32;
+            (0..3).for_each(|k| p[k] = (p[k] as u32 * 255 / a).min(255) as u8);
+        }
+    }
+
     /// Bigger by `s` around a point, on top of `scale`.
     fn place(&self, s: f32, cx: f32, cy: f32) {
         let k = self.scale;
-        let m = Matrix3x2 { M11: s * k, M12: 0.0, M21: 0.0, M22: s * k, M31: (cx - cx * s) * k, M32: (cy - cy * s) * k };
+        let m = Matrix3x2 { M11: s * k, M12: 0.0, M21: 0.0, M22: s * k, M31: (cx - cx * s) * k + self.origin.0, M32: (cy - cy * s) * k + self.origin.1 };
         unsafe { self.rt.SetTransform(&m) };
     }
 

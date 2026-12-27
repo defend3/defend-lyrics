@@ -1,12 +1,13 @@
 //! The windows on screen and the loop that keeps them moving.
 use crate::draw::{with, Painter, Rect, WHITE};
-use crate::hindsight::{self, Tape};
+use crate::burn::{Placed, Spot};
+use crate::hindsight::{self, Song, Tape};
 use crate::looks::{self, Backdrop, Hit, Island, List, Scene};
 use crate::lyrics::sources::{self, Meta};
 use crate::lyrics::Lyrics;
 use crate::player::{Art, Command, Now, Player};
 use crate::prefs::{self, Act, Control, Groups, Key, Prefs, Row};
-use crate::settings::{Look, Rate, Settings, Shape, ZOOM};
+use crate::settings::{InClips, Look, Rate, Settings, Shape, ZOOM};
 use crate::theme::Theme;
 use crate::{bridge, cache, demo, options, setup};
 use anyhow::Result;
@@ -19,7 +20,7 @@ use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL};
+use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_LOWEST};
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::*;
@@ -234,6 +235,10 @@ pub struct App {
     /// Where the bottom of Hindsight's island is while it's closed and open.
     dock: f32,
     tray: NOTIFYICONDATAW,
+    /// How the last clip went.
+    clip_state: Arc<Mutex<String>>,
+    /// Where everything is on the screen, for the clips.
+    placed: Placed,
     demo: bool,
 }
 
@@ -346,16 +351,17 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
             std::thread::spawn(move || bridge::serve(l, bridge::PORT));
         }
         let (t, o, h) = (tape.clone(), options.clone(), main.hwnd.0 as isize);
+        let clip_state = Arc::new(Mutex::new(String::new()));
+        let told = clip_state.clone();
         std::thread::spawn(move || {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let options = || {
-                let s = o.lock().unwrap();
-                s.clip_lyrics.then(|| (hindsight::clips_folder(&s.clips_folder), s.overlay_look.clone(), s.case))
-            };
-            let ready = |_: &str| {
+            let options = || o.lock().unwrap().clone();
+            let say = |text: String| {
+                *told.lock().unwrap() = text;
                 let _ = PostMessageW(Some(HWND(h as _)), CLIP_READY, WPARAM(0), LPARAM(0));
             };
-            hindsight::watch(t, options, ready);
+            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+            hindsight::watch(t, options, say);
         });
         let mut app = App {
             player: (!demo).then(|| Player::start(link.clone())),
@@ -386,9 +392,11 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
             over: false,
             hidden: false,
             away: 0.0,
-            hindsight: (hindsight::running(), Instant::now()),
+            hindsight: (hindsight::running().is_some(), Instant::now()),
             dock: 0.0,
             tray,
+            clip_state,
+            placed: Placed::default(),
             demo,
         };
         if demo {
@@ -542,7 +550,19 @@ impl App {
         if self.noted.elapsed() > Duration::from_millis(400) {
             self.noted = Instant::now();
             let (time, playing) = (self.time + self.early(), self.now.as_ref().is_some_and(|n| n.playing));
-            self.tape.lock().unwrap().history.note(hindsight::wall(SystemTime::now()), &self.words.key, time, playing);
+            let mut tape = self.tape.lock().unwrap();
+            tape.history.note(hindsight::wall(SystemTime::now()), &self.words.key, time, playing);
+            if tape.songs.len() > 40 {
+                tape.songs.clear();
+            }
+            if let Some(n) = &self.now {
+                // The cover comes a moment after the song
+                let art = self.art.clone().filter(|a| a.key == n.key);
+                tape.songs.insert(n.key.clone(), Song { meta: n.song.clone(), art });
+            }
+            if self.placed.overlay.is_some() || self.placed.island.is_some() {
+                tape.placed = Some(self.placed);
+            }
         }
     }
 
@@ -589,7 +609,7 @@ impl App {
 
     fn draw(&mut self, dt: f32) -> bool {
         if self.hindsight.1.elapsed() > Duration::from_secs(3) {
-            self.hindsight = (hindsight::running(), Instant::now());
+            self.hindsight = (hindsight::running().is_some(), Instant::now());
         }
         // The settings window is in front of the rest
         let covered = self.prefs.open && self.raised && self.prefs.mouse.is_some_and(|(x, y)| Rect::new(0.0, 0.0, prefs::SIZE.0, prefs::SIZE.1).has(x, y)) && !self.drag.as_ref().is_some_and(|d| d.what == Thing::Lyrics);
@@ -699,6 +719,7 @@ impl App {
                 }
                 if p.end() {
                     main.show();
+                    self.placed.overlay = Some((look, Spot { screen: s.work, at: main.at, scale: k, w, h }));
                 } else if let Ok(new) = Painter::new(looks_of.0.font.family(), gpu) {
                     main.painter = new;
                     *list = List::default();
@@ -706,6 +727,7 @@ impl App {
             }
         } else {
             self.over = false;
+            self.placed.overlay = None;
             main.hide();
         }
 
@@ -759,12 +781,15 @@ impl App {
                 }
                 if top.painter.end() {
                     top.show();
+                    self.placed.island = Some(Spot { screen: s.work, at: top.at, scale: k, w, h });
+                    (self.placed.docked, self.placed.up) = (island.docked, island.up);
                 } else if let Ok(new) = Painter::new("", gpu) {
                     top.painter = new;
                     *island = Island::default();
                 }
             }
         } else {
+            self.placed.island = None;
             top.hide();
         }
         let busy = busy || (playing && (main.shown > 0.0 || top.shown > 0.0)) || island.hovered;
@@ -862,7 +887,11 @@ impl App {
                 return false;
             }
             Event::Clip => {
-                self.balloon("Lyrics picture ready", "It's in Videos > defend lyrics. Add it to the clip in Hindsight's editor.");
+                let text = self.clip_state.lock().unwrap().clone();
+                if self.settings.tray && text.contains("has its lyrics") {
+                    self.balloon("Your clip is ready", &text);
+                }
+                self.prefs_seen.1 = true;
                 None
             }
             _ => None,
@@ -1151,12 +1180,17 @@ impl App {
             ],
             4 => {
                 let folder = hindsight::clips_folder(&s.clips_folder);
+                let state = self.clip_state.lock().unwrap().clone();
+                let animation = s.in_clips == InClips::Animation;
                 let found = if folder.exists() { "" } else { " This folder isn't there yet." };
                 vec![
                     ("Hindsight", vec![set(Key::WithHindsight, "Only While Hindsight Is Open", if self.hindsight.0 { "Hindsight is open." } else { "Hindsight is closed." })]),
                     ("Clips", vec![
-                        set(Key::Clips, "Make Lyrics for Clips", "Makes a see-through lyrics animation for each new clip. Add it over the clip in Hindsight's editor."),
-                        row(Key::OpenPictures, "Lyrics for Clips", "Saved in Videos, in the folder defend lyrics.", Control::Button("Open Folder")),
+                        set(Key::Clips, "Lyrics in Clips", "Hindsight records the game without what's over it. Finished Video makes a copy of each new clip with the lyrics in it, where they were on your screen. Your clip stays as it is. Choose Nothing if Hindsight's Capture is set to Monitor, as that has them already."),
+                        row(Key::ClipState, "Last Clip", &if state.is_empty() { "None yet. Save a clip while music is playing.".to_string() } else { state }, Control::None),
+                        set(Key::ClipOverlay, "Show the Lyrics Overlay", "In finished videos, when it was open."),
+                        set(Key::ClipIsland, "Show the Island", "In finished videos, when it was on."),
+                        row(Key::OpenPictures, if animation { "Lyrics for Clips" } else { "Finished Videos" }, if animation { "In Videos, in the folder defend lyrics." } else { "In Hindsight's Exports folder." }, Control::Button("Open Folder")),
                         row(Key::ChooseClips, "Hindsight's Clips", &format!("{}.{found}", folder.display()), Control::Button("Choose…")),
                     ]),
                 ]
@@ -1238,7 +1272,11 @@ impl App {
                     self.settings.island_at = None;
                 }
                 Key::OpenPictures => {
-                    let folder = hindsight::pictures_folder();
+                    let clips = hindsight::clips_folder(&self.settings.clips_folder);
+                    let folder = match (self.settings.in_clips, clips.parent()) {
+                        (InClips::Animation, _) | (_, None) => hindsight::pictures_folder(),
+                        (_, Some(p)) => p.join("Exports"),
+                    };
                     let _ = std::fs::create_dir_all(&folder);
                     unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(folder.as_os_str()), None, None, SW_SHOWNORMAL) };
                 }

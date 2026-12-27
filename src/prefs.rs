@@ -86,6 +86,9 @@ pub enum Key {
     // The rest
     WithHindsight,
     Clips,
+    ClipOverlay,
+    ClipIsland,
+    ClipState,
     OpenPictures,
     ChooseClips,
     Trim,

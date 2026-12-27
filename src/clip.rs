@@ -12,7 +12,7 @@ struct Mark {
 }
 
 /// The last quarter of an hour of listening.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct History(VecDeque<Mark>);
 
 pub const LONGEST: f64 = 180.0;

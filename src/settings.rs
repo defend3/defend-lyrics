@@ -73,6 +73,10 @@ choices!(
     /// empty out otherwise.
     Previous { End => "Show at the End", Hide => "Hide", Show => "Show" }
 );
+choices!(
+    /// What new clips get: a finished video with the lyrics in it, or an animation to add by hand.
+    InClips { Video => "Finished Video", Animation => "Separate Animation", Off => "Nothing" }
+);
 choices!(Align { Auto => "Automatic", Left => "Left", Middle => "Middle", Right => "Right" });
 choices!(Words { Bloom => "Bloom", Simple => "Simple" });
 choices!(
@@ -282,7 +286,9 @@ pub struct Settings {
     pub seek_early: bool,
     /// Sources this app's own search leaves out.
     pub sources_off: Vec<String>,
-    pub clip_lyrics: bool,
+    pub in_clips: InClips,
+    pub clip_overlay: bool,
+    pub clip_island: bool,
     /// Where Hindsight saves clips, when that's not `Videos\Hindsight\Clips`.
     pub clips_folder: String,
     /// Where each thing was dragged to: the middle of its top edge, in screen pixels.
@@ -316,7 +322,9 @@ impl Default for Settings {
             song_early: Default::default(),
             seek_early: false,
             sources_off: Vec::new(),
-            clip_lyrics: true,
+            in_clips: InClips::Video,
+            clip_overlay: true,
+            clip_island: true,
             clips_folder: String::new(),
             floating_at: None,
             glass_at: None,
@@ -337,6 +345,9 @@ impl Settings {
         // How 1.2.1 saved it
         if saved["islandLyrics"] == false && saved["islandLook"].is_null() {
             s.island_look.shows = Shows::Name;
+        }
+        if saved["clipLyrics"] == false && saved["inClips"].is_null() {
+            s.in_clips = InClips::Off;
         }
         s.size = s.size.clamp(0.5, 3.0);
         for look in [Look::Floating, Look::Glass, Look::Panel] {

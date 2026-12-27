@@ -72,7 +72,8 @@ pub fn flag(s: &mut Settings, key: Key) -> Option<&mut bool> {
         Key::IslandOpens => &mut i.opens,
         Key::Readable => &mut s.motion.readable,
         Key::WithHindsight => &mut s.with_hindsight,
-        Key::Clips => &mut s.clip_lyrics,
+        Key::ClipOverlay => &mut s.clip_overlay,
+        Key::ClipIsland => &mut s.clip_island,
         Key::Gpu => &mut s.gpu,
         Key::Tray => &mut s.tray,
         _ => return None,
@@ -89,6 +90,7 @@ pub fn list(s: &mut Settings, key: Key, set: Option<usize>) -> Option<(Vec<&'sta
     }
     let (o, i) = (&mut s.overlay_look, &mut s.island_look);
     Some(match key {
+        Key::Clips => one(InClips::ALL, &mut s.in_clips, set),
         Key::Rate => one(Rate::ALL, &mut s.rate, set),
         Key::Case => one(Case::ALL, &mut s.case, set),
         Key::Fill => one(Fill::ALL, &mut o.fill, set),

@@ -14,6 +14,8 @@ mod theme;
 #[cfg(windows)]
 mod app;
 #[cfg(windows)]
+mod burn;
+#[cfg(windows)]
 mod draw;
 #[cfg(windows)]
 mod hindsight;
@@ -34,6 +36,7 @@ fn main() -> anyhow::Result<()> {
     match args.first().map(String::as_str) {
         Some("--shot") => shot::take(&args[1..]),
         Some("--find") => shot::find(&args[1..]),
+        Some("--burn") => shot::burn(&args[1..]),
         Some("--clip") => shot::clip(&args[1..]),
         Some("--uninstall") => app::uninstall(),
         first => app::run(first == Some("--demo"), first == Some(setup::QUIET)),

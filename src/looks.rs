@@ -343,18 +343,18 @@ impl List {
             }
         }
         let height = |r: &ListRow| r.laid.as_ref().map_or(0.0, Laid::height) + st.gap;
-        if browsing {
-            let above = self.rows[..active].iter().map(height).sum::<f32>();
-            let below = self.rows[active..last].iter().map(height).sum::<f32>();
-            self.scroll = self.scroll.clamp(-below, above);
-        }
-        moving |= follow(&mut self.scrolled, self.scroll, 14.0, s.dt) || self.scroll != 0.0;
-        let (scrolled, hover) = (self.scrolled, self.hover);
         let dots_room = if pause.is_some() { st.size * 1.25 + st.gap } else { 0.0 };
         let above = self.rows[from..active].iter().map(height).sum::<f32>();
         let left = self.rows[active..=to].iter().map(height).sum::<f32>() + dots_room;
-        let shift = if fills && to == last && !browsing { (st.area.h - st.anchor - left).clamp(0.0, above) } else { 0.0 };
+        let room = st.area.h - st.anchor;
+        let shift = if (fills || browsing) && to == last { (room - left).clamp(0.0, above) } else { 0.0 };
         self.shift = shift;
+        if browsing {
+            // As far as the first line at its usual place, or the last one at the bottom
+            self.scroll = self.scroll.clamp(-(left - room).max(0.0), (above - shift).max(0.0));
+        }
+        moving |= follow(&mut self.scrolled, self.scroll, 14.0, s.dt) || self.scroll != 0.0;
+        let (scrolled, hover) = (self.scrolled, self.hover);
         let (keep, over) = (keep || shift > 1.0, fills || keep);
         for i in from..=to {
             let mut y = st.anchor + shift;
@@ -902,7 +902,8 @@ impl Island {
         if !docked && look.cover {
             let (small_art, small_in) = if card { (48.0, 9.0) } else { (26.0, 5.5) };
             let (art, inset) = (small_art + (54.0 - small_art) * e, small_in + (18.0 - small_in) * e);
-            let corner = small_art / 2.0 * (1.0 - e) + 12.0 * e;
+            // Open, it's a square, as covers are, with nothing cut off
+            let corner = (small_art / 2.0 * (1.0 - e)).max(0.0);
             cover(p, s, Rect::new(r.x + inset, r.y + inset, art, art), corner);
         }
         p.clip(r.grow(-1.0));

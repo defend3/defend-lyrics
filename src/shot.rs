@@ -1,5 +1,6 @@
 //! Draws the demo song to a picture, to check the looks without a screen:
-//! `--shot out.png floating|glass|panel|island|open 10.5` and `--clip out.png 20`.
+//! `--shot out.png floating|glass|panel|island|open 10.5` `--clip out.png 20`
+//! and `--burn ffmpeg.exe clip.mp4 out.mp4 8 panel`.
 use crate::draw::Painter;
 use crate::hindsight::{self, Tape};
 use crate::settings::{Look, Settings};
@@ -44,6 +45,9 @@ pub fn take(args: &[String]) -> Result<()> {
         let time = at - (90 - i) as f64 / 60.0;
         let now = demo::now(time);
         let s = Scene { now: Some(&now), time, lyrics: Some(&lyrics), lyrics_id: 1, searching: false, failed: false, art: Some(&art), o: &set.overlay_look, i: &set.island_look, trim: true, mouse, dt: 1.0 / 60.0, clock: time as f32 };
+        if let Some(steps) = std::env::var("WHEEL").ok().and_then(|w| w.parse::<f32>().ok()).filter(|_| (30..40).contains(&i)) {
+            list.wheel(steps / 10.0);
+        }
         back.advance(&s, &set.motion);
         p.begin(w, h)?;
         match look.as_str() {
@@ -84,5 +88,31 @@ pub fn clip(args: &[String]) -> Result<()> {
         tape.history.note(1000.0 + i as f64 / 2.0, "demo", i as f64 / 2.0, true);
     }
     hindsight::picture(&tape, &Default::default(), Default::default(), 1000.0 + length, length, Path::new(out))?;
+    Ok(())
+}
+
+/// Puts the demo song into a video, as if the overlay and the island had been on a 1080p screen.
+pub fn burn(args: &[String]) -> Result<()> {
+    use crate::burn::{Placed, Spot};
+    use crate::settings::Look;
+    let [ffmpeg, clip, out, length, look] = args else { anyhow::bail!("--burn ffmpeg clip.mp4 out.mp4 seconds look") };
+    let length: f64 = length.parse()?;
+    let mut tape = Tape::default();
+    tape.lyrics.insert("demo".into(), Arc::new(demo::lyrics()));
+    for i in 0..(length * 2.0) as i32 + 8 {
+        tape.history.note(1000.0 + i as f64 / 2.0, "demo", i as f64 / 2.0 + 3.0, true);
+    }
+    let now = demo::now(3.0);
+    tape.songs.insert("demo".into(), hindsight::Song { meta: now.song.clone(), art: Some(Arc::new(demo::art())) });
+    let screen = windows::Win32::Foundation::RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
+    let look = match look.as_str() { "glass" => Look::Glass, "panel" => Look::Panel, _ => Look::Floating };
+    tape.placed = Some(Placed {
+        overlay: Some((look, Spot { screen, at: (1400, 420), scale: 1.0, w: 460.0, h: 560.0 })),
+        island: Some(Spot { screen, at: (760, 0), scale: 1.0, w: 400.0, h: 220.0 }),
+        docked: false,
+        up: false,
+    });
+    let made = crate::burn::burn(&tape, &Default::default(), Path::new(ffmpeg), Path::new(clip), 1000.0 + length, length, Path::new(out));
+    std::fs::write(format!("{out}.txt"), format!("{made:?}"))?;
     Ok(())
 }
