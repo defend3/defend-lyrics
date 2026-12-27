@@ -8,6 +8,13 @@
 
 Spotify lyrics that light up word by word, on top of whatever you're playing. A small Windows app in Rust that works with Spotify Free and Premium, and gets along with [Hindsight](https://github.com/surfzz/hindsight).
 
+There are two parts, and each works without the other:
+
+| | What it does | Needed? |
+| --- | --- | --- |
+| **defend lyrics** | The Windows app: lyrics over your games, the island, and lyrics in Hindsight clips | This is the main one |
+| **[defend](#defend-the-spicetify-extension)** | A Spicetify extension: lyrics inside Spotify itself | Optional. With it, the app gets lyrics sooner |
+
 ## Install
 
 1. Download **`defend-lyrics.exe`** from the [latest release](https://github.com/defend3/defend-lyrics/releases/latest).
