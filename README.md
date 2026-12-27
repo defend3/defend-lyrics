@@ -80,4 +80,6 @@ On Linux, `./build.sh` makes the same exe with mingw-w64 and the Rust source. `c
 
 Not affiliated with any of them, Spotify or Hindsight. Nothing of Hindsight's is included or changed. Lyrics belong to their songwriters and publishers. The song in the pictures is made up.
 
-[AGPL-3.0](LICENSE)
+## Licence
+
+Copyright © 2026 defend3. The code is under [AGPL-3.0](LICENSE): share a changed version, and you have to share its source too, with the credits kept. The name and icon aren't included, so changed versions need their own. See [NOTICE](NOTICE.md).
