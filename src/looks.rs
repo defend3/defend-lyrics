@@ -941,7 +941,8 @@ impl Island {
             let (left, right) = if docked { (16.0, 16.0) } else { (left, right) };
             let area = Rect::new(r.x + left, r.y + if docked { 4.0 * e } else { 0.0 }, (r.w - left - right).max(1.0), tall.max(38.0));
             let line_y = if docked { 7.0 } else if card { 32.0 } else { 9.0 };
-            p.clip(area);
+            // Held words swell and glow past the line's ends
+            p.clip(Rect::new(area.x - 8.0, area.y, area.w + 16.0, area.h));
             if self.lyric > 0.01 && line.is_some() {
                 // The list's own width stays put while the island changes size around it
                 let room = widest;

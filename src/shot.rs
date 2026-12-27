@@ -27,6 +27,12 @@ pub fn take(args: &[String]) -> Result<()> {
         lyrics.lines = lyrics.lines.iter().map(|l| whole_line(&l.text(), l.start, l.end)).collect();
         lyrics.timing = Timing::Line;
     }
+    if let Ok(text) = std::env::var("HELD") {
+        // One line whose last word is held
+        let words: Vec<_> = text.split(' ').collect();
+        let one = |(i, w): (usize, &&str)| crate::lyrics::Syllable { text: w.to_string(), start: 1.0 + i as f64 * 0.3, end: 1.3 + i as f64 * 0.3 + if i + 1 == words.len() { 1.7 } else { 0.0 }, joined: false, roman: None };
+        lyrics.lines = crate::lyrics::line_of(words.iter().enumerate().map(one).collect(), false).into_iter().collect();
+    }
     p.case = set.case;
     let (mut list, mut back, mut island) = (List::default(), Backdrop::default(), Island::default());
     island.hovered = matches!(look.as_str(), "open" | "dockopen");

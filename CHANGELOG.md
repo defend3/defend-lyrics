@@ -1,5 +1,8 @@
 # Changes
 
+## 2.1.8
+- A held word at the end of a long line isn't cut off on the island while it swells and glows
+
 ## 2.1.7
 - Long lines on the island start with their first word fully shown, and end with their last
 - Lines on the island are in place in time for their first word
