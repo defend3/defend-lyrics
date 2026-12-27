@@ -71,6 +71,8 @@ cargo build --release
 
 On Linux, `./build.sh` makes the same exe with mingw-w64 and the Rust source. `cargo test` runs the tests, and `defend-lyrics.exe --demo` plays a made-up song without Spotify.
 
+See [what changed in each version](CHANGELOG.md).
+
 ## Credits
 
 - Lyrics sources adapted from [Word Sync for Spicy Lyrics](https://github.com/a5phalt/spicy-lyrics-word-sync) by a5phalt

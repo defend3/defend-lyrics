@@ -1,0 +1,32 @@
+# Changes
+
+## 2.1.6
+- Clips get their lyrics about twice as fast
+- The island shows how far a clip is, and says when it's ready to watch
+- New setting: Progress on the Island
+
+## 2.1.5
+- Lyrics and the island go into the Hindsight clip itself, so you just open it as usual
+- The clip as it was is kept in `Videos\defend lyrics\Originals`. New setting: Keep the Originals
+- Trimmed clips are left alone
+
+## 2.1.4
+- Faster lyrics: songs you've played before show theirs right away, and one slow source no longer holds up the rest
+- The loading skeleton fills the whole panel
+
+## 2.1.3
+- Artist and title always fit the island, which is shorter for long names
+
+## 2.1.2
+- The lyrics overlay hides when a song has no synced lyrics, and comes back by itself. New setting: Hide the Overlay
+
+## 2.1.1
+- The cover in the open island is a rounded square
+
+## 2.1.0
+- Hindsight clips can have the lyrics overlay and the island in them
+- Clips in each game's own folder are found
+- Scrolling the lyrics stops at the first and last lines
+
+## 2.0.1
+- First version on GitHub
