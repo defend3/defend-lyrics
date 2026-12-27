@@ -478,6 +478,20 @@ impl Painter {
         rows
     }
 
+    /// Made smaller to fit a width, and only cut when it would get smaller than `least`.
+    pub fn squeeze(&mut self, text: &str, size: f32, bold: bool, max: f32, least: f32) -> (String, f32) {
+        let w = self.width(text, size, bold);
+        if w <= max {
+            return (text.into(), size);
+        }
+        // In quarter steps, as each size is shaped anew
+        let mut size = ((size * max / w * 4.0).floor() / 4.0).max(least);
+        if size > least && self.width(text, size, bold) > max {
+            size -= 0.25;
+        }
+        (self.fit(text, size, bold, max), size)
+    }
+
     /// Cut with "…" to fit a width.
     pub fn fit(&mut self, text: &str, size: f32, bold: bool, max: f32) -> String {
         if self.width(text, size, bold) <= max {

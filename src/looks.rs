@@ -652,6 +652,10 @@ pub mod icon {
 // ─── Island ──────────────────────────────────────────────────────────────────
 
 pub const ISLAND: (f32, f32) = (520.0, 290.0);
+/// The most it grows to for a long name. Past that the words get smaller, down to a size that's still
+/// readable, and then the title goes above the artist.
+const MOST: f32 = 300.0;
+const READABLE: f32 = 11.0;
 /// Its height when open, the least width its buttons need, and its width when set to be wider.
 const OPEN: f32 = 200.0;
 const LEAST: f32 = 264.0;
@@ -853,22 +857,34 @@ impl Island {
         let tall: f32 = if card { 66.0 } else { 37.0 };
         let left: f32 = if !look.cover { 18.0 } else if card { 70.0 } else { 43.0 };
         let right = if bars { if card { 54.0 } else { 46.0 } } else { 18.0 };
+        // A title that wouldn't be readable even on a row of its own may stretch it after all
+        let most = (p.width(&title, READABLE, true).max(p.width(&artist, READABLE, false)) + 1.0 + if docked { 32.0 } else { left + right }).clamp(MOST, 490.0);
+        let limit = if look.fit == Fit::Set { total } else { MOST } - if docked { 32.0 } else { left + right };
+        let stacked = !card && !docked && !artist.is_empty() && p.width(&name, READABLE, true) > limit;
         let small = if bare {
             (58.0, 26.0)
         } else {
             let sides = if docked { 32.0 } else { left + right };
-            let named = if card { p.width(&title, 15.0, true).max(p.width(&name, 13.0, false) + 2.0) } else { p.width(&name, 15.0, true) } + sides;
+            let named = if card {
+                p.width(&title, 15.0, true).max(p.width(&name, 13.0, false) + 2.0)
+            } else if stacked {
+                p.width(&title, 13.0, true).max(p.width(&artist, 11.0, false))
+            } else {
+                p.width(&name, 15.0, true)
+            } + sides;
             let wide = match look.fit {
                 // Under Hindsight's island there's no name to go by
-                Fit::Name if !docked => named.clamp(if card { 230.0 } else { 170.0 }, total),
-                Fit::Grow => (text_w + sides).max(if card { named } else { 0.0 }).clamp(140.0, total),
+                Fit::Name if !docked => named.clamp(if card { 230.0 } else { 170.0 }, most),
+                Fit::Grow => if card || line.is_none() { (if line.is_some() { text_w.min(total - sides) } else { 0.0 } + sides).max(named).clamp(140.0, most) } else { (text_w + sides).clamp(140.0, total) },
                 _ => total,
             };
             (wide, if docked { 34.0 } else { tall })
         };
         // Open, it drops down at the width it already has
-        let named = p.width(&name, 15.0, true) + left + right;
-        let same = if look.fit == Fit::Grow { named.clamp(140.0, total) } else { small.0 };
+        let named = if stacked { p.width(&title, 13.0, true).max(p.width(&artist, 11.0, false)) } else { p.width(&name, 15.0, true) } + left + right;
+        let same = if look.fit == Fit::Grow { named.clamp(140.0, most) } else { small.0 };
+        // The room the song's name has, whatever is showing now
+        let named_room = if look.fit == Fit::Grow { same } else { small.0 } - if docked { 32.0 } else { left + right } + 1.0;
         self.full = match look.open_fit {
             OpenFit::Wide if !docked => WIDER.max(same),
             _ => same.max(if docked { DOCKED_LEAST } else { LEAST }),
@@ -924,15 +940,21 @@ impl Island {
             let a = closed * (1.0 - self.lyric) * if bare { e } else { 1.0 };
             if card {
                 // Two rows: the song's name, or who and what in small above the line being sung
-                let over = p.fit(&name, 13.0, false, area.w);
-                p.text(&over, area.x, area.y + 13.0, 13.0, false, with(WHITE, SOFT * closed * self.lyric));
-                let (t, w) = (p.fit(&title, 15.0, true, area.w), p.fit(&artist, 13.5, false, area.w));
-                p.text(&t, area.x, area.y + 13.0, 15.0, true, with(WHITE, closed * (1.0 - self.lyric)));
-                p.text(&w, area.x, area.y + 34.0, 13.5, false, with(WHITE, SOFT * closed * (1.0 - self.lyric)));
+                let (over, size) = p.squeeze(&name, 13.0, false, named_room, 9.0);
+                p.text(&over, area.x, area.y + 13.0 + (13.0 - size) * 0.6, size, false, with(WHITE, SOFT * closed * self.lyric));
+                let ((t, a), (w, b)) = (p.squeeze(&title, 15.0, true, named_room, 9.0), p.squeeze(&artist, 13.5, false, named_room, 9.0));
+                p.text(&t, area.x, area.y + 13.0 + (15.0 - a) * 0.6, a, true, with(WHITE, closed * (1.0 - self.lyric)));
+                p.text(&w, area.x, area.y + 34.0 + (13.5 - b) * 0.6, b, false, with(WHITE, SOFT * closed * (1.0 - self.lyric)));
+            } else if a > 0.01 && stacked {
+                for (words, size, bold, y, soft) in [(&title, 13.0, true, 3.5, 1.0), (&artist, 11.0, false, 18.5, SOFT)] {
+                    let (words, fits) = p.squeeze(words, size, bold, named_room, 9.0);
+                    let x = area.x + (area.w - p.width(&words, fits, bold)).max(0.0) / 2.0;
+                    p.text(&words, x, area.y + y + (size - fits) * 0.6, fits, bold, with(WHITE, soft * a));
+                }
             } else if a > 0.01 {
-                let name = p.fit(&name, 15.0, true, area.w.max(60.0) + 1.0);
-                let x = area.x + (area.w - p.width(&name, 15.0, true)).max(0.0) / 2.0;
-                p.text(&name, x, area.y + line_y, 15.0, true, with(WHITE, a));
+                let (name, size) = p.squeeze(&name, 15.0, true, named_room, 9.0);
+                let x = area.x + (area.w - p.width(&name, size, true)).max(0.0) / 2.0;
+                p.text(&name, x, area.y + line_y + (15.0 - size) * 0.6, size, true, with(WHITE, a));
             }
             p.unclip();
             if bare {
@@ -974,11 +996,11 @@ impl Island {
         if !docked {
             let x0 = r.x + if s.i.cover { 84.0 } else { 22.0 };
             // A narrow island needs the room for the name
-            let bars = s.i.bars && r.w >= 300.0;
-            let room = r.x + r.w - x0 - if bars { 56.0 } else { 20.0 };
-            let (title, artist) = (p.fit(title, 17.0, true, room), p.fit(artist, 14.0, false, room));
-            p.text(&title, x0, r.y + 23.0, 17.0, true, with(WHITE, a));
-            p.text(&artist, x0, r.y + 46.0, 14.0, false, with(WHITE, SOFT * a));
+            let room = self.full - (x0 - r.x) - 20.0;
+            let bars = s.i.bars && self.full >= 300.0 && p.width(title, 17.0, true).max(p.width(artist, 14.0, false)) <= room - 36.0;
+            let ((title, t), (artist, b)) = (p.squeeze(title, 17.0, true, room, 9.0), p.squeeze(artist, 14.0, false, room, 9.0));
+            p.text(&title, x0, r.y + 23.0 + (17.0 - t) * 0.6, t, true, with(WHITE, a));
+            p.text(&artist, x0, r.y + 46.0 + (14.0 - b) * 0.6, b, false, with(WHITE, SOFT * a));
             if bars {
                 self.bars(p, s, r.x + r.w - 42.0, r.y + 45.0, a);
             }

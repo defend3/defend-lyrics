@@ -43,7 +43,10 @@ pub fn take(args: &[String]) -> Result<()> {
     let start = std::time::Instant::now();
     for i in 0..=90 {
         let time = at - (90 - i) as f64 / 60.0;
-        let now = demo::now(time);
+        let mut now = demo::now(time);
+        if let Some((a, t)) = std::env::var("NAME").ok().and_then(|n| n.split_once('|').map(|(a, t)| (a.to_string(), t.to_string()))) {
+            (now.song.artist, now.song.title) = (a, t);
+        }
         let s = Scene { now: Some(&now), time, lyrics: Some(&lyrics), lyrics_id: 1, searching: false, failed: false, art: Some(&art), o: &set.overlay_look, i: &set.island_look, trim: true, mouse, dt: 1.0 / 60.0, clock: time as f32 };
         if let Some(steps) = std::env::var("WHEEL").ok().and_then(|w| w.parse::<f32>().ok()).filter(|_| (30..40).contains(&i)) {
             list.wheel(steps / 10.0);

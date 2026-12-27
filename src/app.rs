@@ -1176,7 +1176,7 @@ impl App {
                 ]),
                 ("Size", vec![
                     set(Key::IslandSize, "Island Size", ""),
-                    set(Key::IslandFit, "Width", "Artist and Title keeps it as long as the song's name. Lines too long for it slide along as they're sung."),
+                    set(Key::IslandFit, "Width", "Artist and Title makes it as long as the song's name. Long names get smaller to fit. Lines too long for it slide along as they're sung."),
                     set(Key::IslandOpenFit, "Width When Open", "Short names still get enough room for the buttons."),
                     set(Key::IslandWidth, "Set Width", "For Set Width, and the most it grows to with lyrics."),
                     set(Key::IslandBounce, "Bounce", "How springy it is when it opens."),
