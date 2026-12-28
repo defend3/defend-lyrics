@@ -43,7 +43,7 @@ A panel, a glass bar or floating text, over any game that runs in a window or bo
 
 The line being sung, at the top of your screen. Point at it for the cover, seek bar, shuffle, repeat and volume. Long lines slide through, so it never changes size.
 
-It comes in five styles: Dynamic Island, Notch, Live Activity, Player and Card. Albums that have a moving cover on Apple Music get it here too, and there's a setting to turn that off.
+It comes in four styles: Dynamic Island, Notch, Live Activity and Card. Albums that have a moving cover on Apple Music get it here too, and there's a setting to turn that off.
 
 ## Make it yours
 

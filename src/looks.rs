@@ -848,8 +848,8 @@ impl Island {
         let look = s.i;
         let style = if self.docked { IslandStyle::Island } else { look.style };
         let notch = style == IslandStyle::Notch;
-        let (live, player) = (style == IslandStyle::Live, style == IslandStyle::Player);
-        let open = (self.hovered && look.opens) || self.held.is_some() || player;
+        let live = style == IslandStyle::Live;
+        let open = (self.hovered && look.opens) || self.held.is_some();
         self.top = if self.docked { 8.0 } else if notch { 0.0 } else { look.gap.clamp(0.0, 40.0) };
         let (docked, card) = (self.docked, live || style == IslandStyle::Card);
         // Small, it shows the line being sung, and the song's name in between
@@ -858,7 +858,7 @@ impl Island {
             At::After(i) if s.time >= l.lines[i].start && s.time < l.lines[i].end + 2.0 => Some((l, i)),
             _ => None,
         });
-        let line = line.filter(|_| s.playing() && look.shows == Shows::Lyrics && self.notice.is_none() && !player);
+        let line = line.filter(|_| s.playing() && look.shows == Shows::Lyrics && self.notice.is_none());
         // Hindsight's island already has the song's name, so under it only the bars are left
         let bare = docked && look.shows != Shows::Lyrics && self.notice.is_none();
         let (song, by) = s.title(look.main_artist);
@@ -1011,7 +1011,7 @@ impl Island {
         }
         let shown = ((e - 0.4) / 0.6).clamp(0.0, 1.0);
         if shown > 0.0 {
-            moving |= if player { self.controls(p, s, r, shown, &title, &artist) } else { self.controls(p, s, r, shown, &song, &by) };
+            moving |= self.controls(p, s, r, shown, &song, &by);
         }
         p.unclip();
         moving

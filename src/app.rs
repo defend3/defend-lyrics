@@ -1329,7 +1329,6 @@ impl App {
                         IslandStyle::Island => "The line being sung, beside the cover.",
                         IslandStyle::Notch => "Black and joined to the top edge, like a MacBook's. Background and gap don't change it.",
                         IslandStyle::Live => "Like one on an iPhone's Lock Screen: the cover, the line being sung, and how far the song is.",
-                        IslandStyle::Player => "Always open, with all of its buttons.",
                         IslandStyle::Card => "Two rows: the song, and the line being sung.",
                     }),
                     set(Key::IslandShows, "Shows", "While a line is being sung. The rest of the time it's the artist and title."),
