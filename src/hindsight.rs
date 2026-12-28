@@ -90,7 +90,7 @@ pub fn clips_folder(chosen: &str) -> PathBuf {
 }
 
 pub fn pictures_folder() -> PathBuf {
-    videos().join("defend lyrics")
+    videos().join("lyrisle")
 }
 
 pub fn wall(t: SystemTime) -> f64 {
@@ -298,7 +298,7 @@ pub fn watch(tape: Arc<Mutex<Tape>>, options: impl Fn() -> Settings, say: impl F
                 None => {
                     let out = pictures_folder().join(format!("{name} lyrics.png"));
                     // Pictures longer than Hindsight takes would stutter, so long clips get their last minutes
-                    picture(&tape, &set.overlay_look, set.case, end, length.min(LONGEST), &out).map(|m| (m, "It's in Videos, in the folder defend lyrics."))
+                    picture(&tape, &set.overlay_look, set.case, end, length.min(LONGEST), &out).map(|m| (m, "It's in Videos, in the folder lyrisle."))
                 }
             };
             say(match result {

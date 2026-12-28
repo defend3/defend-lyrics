@@ -26,7 +26,7 @@ export function openSettingsPanel(tab?: SectionId) {
 }
 
 export function registerSettingsMenu(icon: string) {
-  const name = "defend";
+  const name = "lyrisle";
   const itemId = "SpicyLyricsSettingsMenuItem";
   const profileSelector = '[data-testid="user-widget-link"]';
   // The menu is ul > li[role=presentation] > button[role=menuitem], or, under Spotify's

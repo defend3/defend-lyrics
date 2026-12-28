@@ -108,7 +108,7 @@ async function main() {
   const skeletonStyle = document.createElement("style");
   skeletonStyle.innerHTML = `
         /* This style is here to prevent the @keyframes removal in the CSS. I still don't know why that's happening. */
-        /* This is a part of defend */
+        /* This is a part of lyrisle */
         @keyframes skeleton {
             to {
                 background-position-x: 0;
@@ -203,7 +203,7 @@ async function main() {
         Button: (
           ('documentPictureInPicture' in window)
             ? new SpotifyPlayer.Playbar.Button(
-              "defend Popup Lyrics",
+              "lyrisle Popup Lyrics",
               Icons.PiPMode,
               () => {
                 if (IsPIP) {
@@ -785,7 +785,7 @@ async function main() {
     }
 
     if (button) {
-      button.Button.tippy.setContent("defend");
+      button.Button.tippy.setContent("lyrisle");
     }
 
     {

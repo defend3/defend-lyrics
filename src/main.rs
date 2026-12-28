@@ -47,5 +47,5 @@ fn main() -> anyhow::Result<()> {
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("defend lyrics runs on Windows.");
+    eprintln!("lyrisle runs on Windows.");
 }

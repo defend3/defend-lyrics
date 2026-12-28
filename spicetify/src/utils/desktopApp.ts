@@ -1,5 +1,5 @@
 /**
- * The link to defend lyrics, the desktop app that shows lyrics over games. The app listens on this
+ * The link to lyrisle, the desktop app that shows lyrics over games. The app listens on this
  * PC only. It's told what's playing and its lyrics, and its buttons are pressed here.
  */
 import Global from "../components/Global/Global.ts";

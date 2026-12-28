@@ -248,7 +248,7 @@ impl Default for Motion {
     }
 }
 
-/// The whole of `%APPDATA%\defend-lyrics\settings.json`. All of it
+/// The whole of `%APPDATA%\lyrisle\settings.json`. All of it
 /// can be set in the settings window.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

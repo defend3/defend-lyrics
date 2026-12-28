@@ -12,7 +12,7 @@ const WIDTH: u32 = 360;
 const KEPT: usize = 60;
 
 fn page(url: &str, query: Option<&str>) -> Result<String> {
-    let mut req = agent().get(url).header("User-Agent", concat!("Mozilla/5.0 (compatible; defend-lyrics/", env!("CARGO_PKG_VERSION"), ")"));
+    let mut req = agent().get(url).header("User-Agent", concat!("Mozilla/5.0 (compatible; lyrisle/", env!("CARGO_PKG_VERSION"), ")"));
     if let Some(q) = query {
         req = req.query("term", q);
     }

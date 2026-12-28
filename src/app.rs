@@ -28,9 +28,9 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Has the version in it, so a newer one can tell it's replacing an older one.
-const TITLE: &str = "defend lyrics";
+const TITLE: &str = "lyrisle";
 /// A mark on its windows, by which another copy tells whether this is the same version.
-const VERSION: &str = concat!("defend lyrics ", env!("CARGO_PKG_VERSION"));
+const VERSION: &str = concat!("lyrisle ", env!("CARGO_PKG_VERSION"));
 const TRAY: u32 = WM_APP + 1;
 const CLIP_READY: u32 = WM_APP + 2;
 const SETTINGS: u32 = WM_APP + 3;
@@ -363,6 +363,8 @@ fn wide(text: &str, into: &mut [u16]) {
     text.encode_utf16().take(n).enumerate().for_each(|(i, c)| into[i] = c);
 }
 
+/// It was called defend lyrics up to 2.3. The names nobody sees stay, as they're how it finds an older
+/// version that's running.
 pub fn run(demo: bool, quiet: bool) -> Result<()> {
     unsafe {
         let mut _once = CreateMutexW(None, true, w!("defend-lyrics-running"))?;
@@ -404,6 +406,9 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
         let instance = GetModuleHandleW(None)?;
         let class = WNDCLASSW { lpfnWndProc: Some(heard), hInstance: instance.into(), lpszClassName: w!("DefendLyrics"), hCursor: LoadCursorW(None, IDC_ARROW)?, hIcon: icon(SM_CXICON).unwrap_or_default(), ..Default::default() };
         RegisterClassW(&class);
+        if !demo {
+            setup::carry_over();
+        }
         let settings = Settings::load();
         let (main, top) = (Surface::new(settings.overlay_look.font.family(), settings.gpu)?, Surface::new("", settings.gpu)?);
         let third = Surface::with("", settings.gpu, WS_EX_APPWINDOW, WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX)?;
@@ -418,7 +423,7 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
             hIcon: icon(SM_CXSMICON).or_else(|_| LoadIconW(None, IDI_APPLICATION))?,
             ..Default::default()
         };
-        wide("defend lyrics", &mut tray.szTip);
+        wide("lyrisle", &mut tray.szTip);
         if settings.tray {
             let _ = Shell_NotifyIconW(NIM_ADD, &tray);
         }
@@ -503,7 +508,7 @@ pub fn uninstall() -> Result<()> {
             std::thread::sleep(Duration::from_millis(1500));
         }
         setup::uninstall();
-        MessageBoxW(None, w!("defend lyrics has been removed. Lyrics made for clips are still in your Videos folder."), w!("defend lyrics"), MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(None, w!("lyrisle has been removed. Lyrics made for clips are still in your Videos folder."), w!("lyrisle"), MB_OK | MB_ICONINFORMATION);
     }
     Ok(())
 }
@@ -1241,7 +1246,7 @@ impl App {
                 let name = self.song_name();
                 let own = s.song_early.get(&name).copied().unwrap_or(0.0);
                 let linked = self.link.lock().unwrap().linked();
-                let off = if linked { "defend in Spotify picks the source while it's connected. These are for when it isn't." } else { "" };
+                let off = if linked { "The extension in Spotify picks the source while it's connected. These are for when it isn't." } else { "" };
                 let from = sources::SOURCES.iter().enumerate().map(|(i, (id, label))| {
                     row(Key::Source(i), label, if i == 0 { off } else { "" }, Control::Switch(!s.sources_off.iter().any(|o| o == id)))
                 });
@@ -1264,7 +1269,7 @@ impl App {
                         set(Key::Lift, "Word Lift", "How far words rise as they're sung."),
                         set(Key::Glow, "Glow", "How strongly held letters glow."),
                         set(Key::Swell, "Held Letters Swell", ""),
-                        set(Key::Romanize, "Romanization", "Shows Japanese, Korean, Chinese and others in Latin letters. Needs defend connected in Spotify."),
+                        set(Key::Romanize, "Romanization", "Shows Japanese, Korean, Chinese and others in Latin letters. Needs the extension connected in Spotify."),
                     ]),
                     ("Sources", from.collect()),
                 ]
@@ -1369,17 +1374,17 @@ impl App {
                         set(Key::ClipOverlay, "Show the Lyrics Overlay", "When it was open."),
                         set(Key::ClipIsland, "Show the Island", "When it was on."),
                         set(Key::ClipNotice, "Progress on the Island", "It shows how far a clip is, and when it's ready to watch."),
-                        set(Key::KeepOriginals, "Keep the Originals", "Clips as they were before lyrics were added, in Videos, defend lyrics, Originals. They take up as much space again."),
-                        row(Key::OpenPictures, match s.in_clips { InClips::Copy => "Copies", InClips::Animation => "Lyrics for Clips", _ => "Originals" }, match s.in_clips { InClips::Copy => "In Hindsight's Exports folder. Hindsight shows them after a Scan in its Storage settings.", _ => "In Videos, in the folder defend lyrics." }, Control::Button("Open Folder")),
+                        set(Key::KeepOriginals, "Keep the Originals", "Clips as they were before lyrics were added, in Videos, lyrisle, Originals. They take up as much space again."),
+                        row(Key::OpenPictures, match s.in_clips { InClips::Copy => "Copies", InClips::Animation => "Lyrics for Clips", _ => "Originals" }, match s.in_clips { InClips::Copy => "In Hindsight's Exports folder. Hindsight shows them after a Scan in its Storage settings.", _ => "In Videos, in the folder lyrisle." }, Control::Button("Open Folder")),
                         row(Key::ChooseClips, "Hindsight's Clips", &format!("{}.{found}", folder.display()), Control::Button("Choose…")),
                     ]),
                 ]
             }
             _ => {
                 let linked = self.link.lock().unwrap().linked();
-                let state = if linked { "Connected. Lyrics, picks and volume come from defend in Spotify." } else { "Not connected. Lyrics are found without it. For Spotify's own lyrics, romanization and your picks, defend 1.3.0 or later has to be in Spotify." };
+                let state = if linked { "Connected. Lyrics, picks and volume come from the extension in Spotify." } else { "Not connected. Lyrics are found without it. For Spotify's own lyrics, romanization and your picks, the lyrisle extension has to be in Spotify." };
                 vec![
-                    ("defend in Spotify", vec![row(Key::Info2, "Connection", state, Control::None)]),
+                    ("Spotify Extension", vec![row(Key::Info2, "Connection", state, Control::None)]),
                     ("App", vec![
                         row(Key::Startup, "Start with Windows", "Waits on the taskbar until you open it.", Control::Switch(setup::starts())),
                         set(Key::Tray, "Tray Icon", "An icon by the clock as well."),

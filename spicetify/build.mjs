@@ -1,4 +1,4 @@
-// Bundles everything into one file, dist/defend.js, for Spicetify's Extensions folder.
+// Bundles everything into one file, dist/lyrisle.js, for Spicetify's Extensions folder.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 import * as sass from "sass";
@@ -43,14 +43,15 @@ const text = (ext) => outputFiles.find((f) => f.path.endsWith(ext)).text;
 
 await mkdir("dist", { recursive: true });
 await writeFile(
-  "dist/defend.js",
-  `// NAME: defend
+  "dist/lyrisle.js",
+  `// NAME: lyrisle
 // VERSION: ${version}
 // DESCRIPTION: Minimal word-by-word lyrics for Spotify.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Modified December 2026 from Spicy Lyrics (github.com/Spikerko/spicy-lyrics) and
 // Word Sync for Spicy Lyrics (github.com/a5phalt/spicy-lyrics-word-sync).
 (async () => {
+  // The old name, so it and an old defend.js don't both run
   if (window.__defend) return;
   window.__defend = true;
   const S = () => window.Spicetify;
@@ -65,4 +66,4 @@ ${text(".js")}
 })();
 `
 );
-console.log(`dist/defend.js ${(((await readFile("dist/defend.js")).length) / 1024).toFixed(0)} KB`);
+console.log(`dist/lyrisle.js ${(((await readFile("dist/lyrisle.js")).length) / 1024).toFixed(0)} KB`);

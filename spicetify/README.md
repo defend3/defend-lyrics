@@ -1,4 +1,4 @@
-# defend
+# lyrisle for Spotify
 
 Minimal word-by-word lyrics for Spotify, as a [Spicetify](https://spicetify.app) extension.
 
@@ -6,19 +6,21 @@ Minimal word-by-word lyrics for Spotify, as a [Spicetify](https://spicetify.app)
 
 Turn off **Spicy Lyrics** and **Word Sync** first: they add the same page.
 
-1. Copy `dist/defend.js` into Spicetify's `Extensions` folder:
+1. Copy `dist/lyrisle.js` into Spicetify's `Extensions` folder:
    - Windows: `%appdata%\spicetify\Extensions`
    - macOS and Linux: `~/.config/spicetify/Extensions`
 2. Run:
 
 ```
-spicetify config extensions defend.js
+spicetify config extensions lyrisle.js
 spicetify apply
 ```
 
-Open lyrics with Spotify's lyrics button in the playback bar (Settings → Interface → Lyrics Button changes that). Settings are in the profile menu, under **defend**.
+Open lyrics with Spotify's lyrics button in the playback bar (Settings → Interface → Lyrics Button changes that). Settings are in the profile menu, under **lyrisle**.
 
-To remove it: `spicetify config extensions defend.js-`, then `spicetify apply`.
+To remove it: `spicetify config extensions lyrisle.js-`, then `spicetify apply`.
+
+It was called defend up to 1.3. If you had that: `spicetify config extensions defend.js-` before the step above, and delete `defend.js`. Your settings stay.
 
 ## Lyrics sources
 
@@ -41,7 +43,7 @@ To find lyrics, the song's title, artist, album, length, ISRC or Spotify ID goes
 
 ## Lyrics over games
 
-With the [defend lyrics](../README.md) app for Windows running, defend sends it the playing song and its lyrics, and the app's buttons control Spotify. Nothing leaves your PC for this, and without the app nothing changes.
+With the [lyrisle app for Windows](../README.md) running, the extension sends it the playing song and its lyrics, and the app's buttons control Spotify. Nothing leaves your PC for this, and without the app nothing changes.
 
 ## Build
 
@@ -61,4 +63,4 @@ bun run build
 - [Spicy Lyrics](https://github.com/Spikerko/spicy-lyrics) by Spikerko: the lyrics page, animations and backgrounds
 - [Word Sync for Spicy Lyrics](https://github.com/a5phalt/spicy-lyrics-word-sync) by a5phalt: the lyrics sources
 
-It is not affiliated with either project or with Spotify, and does not use the Spicy Lyrics servers, which are for official builds only. If you share defend, share its source under the same licence. Packages inside `defend.js` are listed in [THIRD-PARTY](THIRD-PARTY.md). Lyrics belong to their songwriters and publishers.
+It is not affiliated with either project or with Spotify, and does not use the Spicy Lyrics servers, which are for official builds only. If you share it, share its source under the same licence. Packages inside `lyrisle.js` are listed in [THIRD-PARTY](THIRD-PARTY.md). Lyrics belong to their songwriters and publishers.

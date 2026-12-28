@@ -932,7 +932,7 @@ function AppendViewControls(ReAppend: boolean = false) {
       try {
         Tooltips.Settings = createTooltip(settingsButton, {
           ...ViewControlTooltipProps(),
-          content: `defend Settings`,
+          content: `lyrisle Settings`,
         });
         settingsButton.addEventListener("click", () => {
           openSettingsPanel();

@@ -471,7 +471,7 @@ function renderCardShell(npv: HTMLElement): boolean {
       // The card guard inside PageView.Open hands the pipeline over.
       Session.Navigate({ pathname: "/defend" });
     });
-    setTooltip(expand, "Open defend", "expand-tip");
+    setTooltip(expand, "Open lyrisle", "expand-tip");
   }
 
   const maximize = cardEl.querySelector<HTMLElement>("#NPVCardMaximize");

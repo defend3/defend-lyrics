@@ -29,7 +29,7 @@ const groups: GroupDef[] = [
       {
         id: "songSource",
         label: "Wrong Lyrics?",
-        description: "See what every source has for this song and pick one. defend remembers it for next time.",
+        description: "See what every source has for this song and pick one. lyrisle remembers it for next time.",
         keywords: "bad timing words choose source version fix",
         stacked: true,
         useDisabled: () => !useCurrentUri()?.startsWith("spotify:track:") && "Play a song to use this.",

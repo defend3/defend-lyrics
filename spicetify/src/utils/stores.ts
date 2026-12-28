@@ -1,5 +1,6 @@
 import { atom } from "nanostores";
 
+/** lyrisle was called defend up to 1.3. What it saves keeps that name, so nobody loses their settings. */
 export const SETTINGS_KEY = "defend:settings";
 
 function readSettingsBlob(): Record<string, any> {

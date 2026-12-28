@@ -6,22 +6,22 @@ use windows::Win32::System::Com::*;
 use windows::Win32::System::Registry::*;
 use windows::Win32::UI::Shell::*;
 
-const UNINSTALL: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\defend-lyrics");
+const UNINSTALL: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\lyrisle");
 const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const NAME: PCWSTR = w!("defend lyrics");
+const NAME: PCWSTR = w!("lyrisle");
 /// Started by Windows: it waits on the taskbar rather than opening its window.
 pub const QUIET: &str = "--quiet";
 
 fn home() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("Programs").join("defend lyrics")
+    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("Programs").join("lyrisle")
 }
 
 pub fn exe() -> PathBuf {
-    home().join("defend-lyrics.exe")
+    home().join("lyrisle.exe")
 }
 
 fn shortcut() -> PathBuf {
-    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("Microsoft\\Windows\\Start Menu\\Programs\\defend lyrics.lnk")
+    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("Microsoft\\Windows\\Start Menu\\Programs\\lyrisle.lnk")
 }
 
 fn text(key: PCWSTR, name: PCWSTR, value: &str) {
@@ -46,7 +46,7 @@ pub fn install() -> Result<PathBuf> {
     }
     let path = to.display().to_string();
     for (name, value) in [
-        (w!("DisplayName"), "defend lyrics".to_string()),
+        (w!("DisplayName"), "lyrisle".to_string()),
         (w!("DisplayVersion"), env!("CARGO_PKG_VERSION").to_string()),
         (w!("DisplayIcon"), path.clone()),
         (w!("Publisher"), "defend".to_string()),
@@ -68,6 +68,43 @@ pub fn install() -> Result<PathBuf> {
     Ok(to)
 }
 
+/// Up to 2.3 it was called defend lyrics. Moves what that one kept to where this one looks, and takes
+/// its exe, shortcut and entry away.
+pub fn carry_over() {
+    let folder = |var: &str| PathBuf::from(std::env::var_os(var).unwrap_or_default());
+    let videos = crate::hindsight::pictures_folder();
+    let moves = [
+        (folder("APPDATA").join("defend-lyrics"), crate::cache::dir("APPDATA")),
+        (folder("LOCALAPPDATA").join("defend-lyrics"), crate::cache::dir("LOCALAPPDATA")),
+        (videos.with_file_name("defend lyrics"), videos),
+    ];
+    for (old, new) in moves {
+        if old.is_dir() && !new.exists() {
+            let _ = std::fs::rename(old, new);
+        }
+    }
+    if !installed() {
+        return;
+    }
+    let old_name = w!("defend lyrics");
+    if unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, old_name, RRF_RT_REG_SZ, None, None, None) }.is_ok() {
+        start_with_windows(true);
+        let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, old_name) };
+    }
+    let old = home().with_file_name("defend lyrics");
+    let exe = old.join("defend-lyrics.exe");
+    if exe.is_file() {
+        // It may have quit only just now, and a running exe can be moved but not deleted
+        let gone = std::env::temp_dir().join(format!("lyrisle-removed-{}.exe", std::process::id()));
+        if std::fs::remove_file(&exe).is_err() {
+            let _ = std::fs::rename(&exe, gone);
+        }
+    }
+    let _ = std::fs::remove_dir(old);
+    let _ = std::fs::remove_file(shortcut().with_file_name("defend lyrics.lnk"));
+    let _ = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\defend-lyrics")) };
+}
+
 /// Takes all of that away again, with the settings and saved lyrics. Clips' lyrics in Videos stay.
 pub fn uninstall() {
     start_with_windows(false);
@@ -77,7 +114,7 @@ pub fn uninstall() {
         let _ = std::fs::remove_dir_all(crate::cache::dir(var));
     }
     // A running exe can't be deleted but can be moved, and Windows clears the temporary folder
-    let gone = std::env::temp_dir().join(format!("defend-lyrics-removed-{}.exe", std::process::id()));
+    let gone = std::env::temp_dir().join(format!("lyrisle-removed-{}.exe", std::process::id()));
     if installed() && std::fs::rename(exe(), gone).is_ok() {
         let _ = std::fs::remove_dir(home());
     }

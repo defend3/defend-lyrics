@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/hero.png" alt="defend lyrics: word-by-word Spotify lyrics over your games"></p>
+<p align="center"><img src="docs/hero.png" alt="lyrisle: word-by-word Spotify lyrics over your games"></p>
 
 <p align="center">
   <a href="https://github.com/defend3/defend-lyrics/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/defend3/defend-lyrics?label=download&style=for-the-badge&color=6d4aff"></a>
@@ -12,12 +12,12 @@ There are two parts, and each works without the other:
 
 | | What it does | Needed? |
 | --- | --- | --- |
-| **defend lyrics** | The Windows app: lyrics over your games, the island, and lyrics in Hindsight clips | This is the main one |
-| **[defend](#defend-the-spicetify-extension)** | A Spicetify extension: lyrics inside Spotify itself | Optional. With it, the app gets lyrics sooner |
+| **The Windows app** | Lyrics over your games, the island, and lyrics in Hindsight clips | This is the main one |
+| **[The Spicetify extension](#the-spicetify-extension)** | Lyrics inside Spotify itself | Optional. With it, the app gets lyrics sooner |
 
 ## Install
 
-1. Download **`defend-lyrics.exe`** from the [latest release](https://github.com/defend3/defend-lyrics/releases/latest).
+1. Download **`lyrisle.exe`** from the [latest release](https://github.com/defend3/defend-lyrics/releases/latest).
 2. Open it. It installs itself for your account, adds a Start menu entry and starts. No admin rights needed.
 3. Play something in the Spotify desktop app.
 
@@ -54,16 +54,16 @@ Colours come from the album cover, and nearly everything can be changed: fonts, 
 ## With Hindsight
 
 - When Hindsight's own island is on, this one sits under it and only adds what it lacks: lyrics, shuffle, repeat and volume.
-- Hindsight records the game without what's over it, so the lyrics overlay and the island are added to each clip a few seconds after you save it, where they were on your screen. The clip as it was is kept in `Videos\defend lyrics\Originals`. This uses the FFmpeg that Hindsight comes with. A separate copy, or a see-through animation to add by hand, are there as options.
+- Hindsight records the game without what's over it, so the lyrics overlay and the island are added to each clip a few seconds after you save it, where they were on your screen. The clip as it was is kept in `Videos\lyrisle\Originals`. This uses the FFmpeg that Hindsight comes with. A separate copy, or a see-through animation to add by hand, are there as options.
 
 
 ## Where lyrics come from
 
 The best timing wins: [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db), [lrc.red](https://lrc.red), [Unison](https://unison.betterlyrics.org), [LyricsPlus](https://github.com/ibratabian17/lyricsplus), Deezer and KuGou through [lrcmux](https://lrcmux.dev), and [LRCLIB](https://lrclib.net).
 
-To find lyrics, the song's title, artist, album and length go to those sites. Nothing else leaves your PC, there's no account and no tracking. The app also listens on `127.0.0.1:47835`, where only Spotify's own page can connect: the [defend extension](#defend-the-spicetify-extension) can send it lyrics and press Spotify's buttons.
+To find lyrics, the song's title, artist, album and length go to those sites. Nothing else leaves your PC, there's no account and no tracking. The app also listens on `127.0.0.1:47835`, where only Spotify's own page can connect: the [Spicetify extension](#the-spicetify-extension) can send it lyrics and press Spotify's buttons.
 
-## defend, the Spicetify extension
+## The Spicetify extension
 
 The same word-by-word lyrics inside Spotify itself. It works by itself, and the app isn't needed for it, or the other way round. Together, the app gets the next song's lyrics ahead of time, Spotify's own lyrics and romanization.
 
@@ -73,12 +73,12 @@ The same word-by-word lyrics inside Spotify itself. It works by itself, and the 
 ```powershell
 $to = "$env:APPDATA\spicetify\Extensions"
 New-Item -ItemType Directory -Force $to | Out-Null
-Invoke-WebRequest https://raw.githubusercontent.com/defend3/defend-lyrics/main/spicetify/dist/defend.js -OutFile "$to\defend.js"
-spicetify config extensions defend.js
+Invoke-WebRequest https://raw.githubusercontent.com/defend3/defend-lyrics/main/spicetify/dist/lyrisle.js -OutFile "$to\lyrisle.js"
+spicetify config extensions lyrisle.js
 spicetify apply
 ```
 
-The same lines update it. More about it, and its source, are in [`spicetify`](spicetify).
+The same lines update it. If you had it when it was called defend, run `spicetify config extensions defend.js-` first. Your settings stay. More about it, and its source, are in [`spicetify`](spicetify).
 
 ## Good to know
 
@@ -95,7 +95,7 @@ With [Rust](https://rustup.rs) on Windows:
 cargo build --release
 ```
 
-On Linux, `./build.sh` makes the same exe with mingw-w64 and the Rust source. `cargo test` runs the tests, and `defend-lyrics.exe --demo` plays a made-up song without Spotify.
+On Linux, `./build.sh` makes the same exe with mingw-w64 and the Rust source. `cargo test` runs the tests, and `lyrisle.exe --demo` plays a made-up song without Spotify.
 
 See [what changed in each version](CHANGELOG.md).
 

@@ -1,6 +1,9 @@
 # Changes
 
-The app's versions. The Spicetify extension has its own, and is at 1.3.0.
+The app's versions. The Spicetify extension has its own, and is at 1.4.0.
+
+## 2.4.0
+- defend lyrics is now called **lyrisle**. Settings, saved lyrics, originals and starting with Windows carry over by themselves. The Spicetify extension is called lyrisle now too, and keeps its settings
 
 ## 2.3.2
 - The Player island style is gone

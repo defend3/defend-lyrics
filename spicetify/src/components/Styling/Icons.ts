@@ -39,9 +39,9 @@ export function KnockoutDisc(icon: string, maskId: string) {
 }
 
 export const Icons = {
-// The defend mark: a shield holding two lines of lyrics.
-  Brand: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.75 4.75 5.4v5.85c0 4.6 2.95 8.2 7.25 10 4.3-1.8 7.25-5.4 7.25-10V5.4z"/><path d="M8.75 9.25h6.5"/><path d="M8.75 12.5h4"/></svg>`,
-  LyricsPage: `<svg id="SpicyLyricsPageSvg" xmlns="http://www.w3.org/2000/svg" width="20px" height="20px" style="fill:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.75 4.75 5.4v5.85c0 4.6 2.95 8.2 7.25 10 4.3-1.8 7.25-5.4 7.25-10V5.4z"/><path d="M8.75 9.25h6.5"/><path d="M8.75 12.5h4"/></svg>`,
+  // The lyrisle mark: a microphone, as in the desktop app.
+  Brand: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(12 12) scale(1.12) rotate(45)"><circle cx="0" cy="-4.4" r="4"/><path d="M-3.2 -2 L-1.7 8 H1.7 L3.2 -2"/></g></svg>`,
+  LyricsPage: `<svg id="SpicyLyricsPageSvg" xmlns="http://www.w3.org/2000/svg" width="20px" height="20px" style="fill:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(12 12) scale(1.12) rotate(45)"><circle cx="0" cy="-4.4" r="4"/><path d="M-3.2 -2 L-1.7 8 H1.7 L3.2 -2"/></g></svg>`,
   Close: Line(`<path d="m5.5 5.5 13 13"/><path d="m18.5 5.5-13 13"/>`),
   // The page in miniature: cover on the NowBar's side, lyric lines on the other.
   NowBar: Line(

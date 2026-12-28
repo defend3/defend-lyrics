@@ -250,7 +250,7 @@ export default function SettingsPanel({ tab: opensOn }: { tab?: SectionId }) {
     <div className="sl-sp" ref={rootRef}>
       <nav className="sl-sp-sidebar" aria-label="Settings sections">
         <div className="sl-sp-brand">
-          <span className="sl-sp-brand-line">defend</span>
+          <span className="sl-sp-brand-line">lyrisle</span>
           <h1 className="sl-sp-title">Settings</h1>
         </div>
 

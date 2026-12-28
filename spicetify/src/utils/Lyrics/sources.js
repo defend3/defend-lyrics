@@ -1,4 +1,4 @@
-// Finds lyrics in public sources. Adapted for defend (December 2026) from "Word Sync for Spicy Lyrics"
+// Finds lyrics in public sources. Adapted for lyrisle (December 2026) from "Word Sync for Spicy Lyrics"
 // by a5phalt, https://github.com/a5phalt/spicy-lyrics-word-sync
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
@@ -36,7 +36,7 @@ const CONFIG = {
   // How long better sources get once a lesser one already has word timing, in ms
   graceMs: 1200,
   // lrc.red asks apps to say who they are
-  lrcRedClientId: `defend/${ProjectVersion}`,
+  lrcRedClientId: `lyrisle/${ProjectVersion}`,
 };
 
 const AMLL = "https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main/spotify-lyrics";

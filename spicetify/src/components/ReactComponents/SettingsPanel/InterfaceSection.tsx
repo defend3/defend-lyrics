@@ -187,7 +187,7 @@ const groups: GroupDef[] = [
             label={label}
             value={useStore($lyricsButton)}
             options={["spotify", "defend", "both"]}
-            labels={["Spotify's", "defend's", "Both"]}
+            labels={["Spotify's", "lyrisle's", "Both"]}
             onChange={(v) => $lyricsButton.set(v as LyricsButton)}
           />
         ),

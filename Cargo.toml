@@ -1,6 +1,6 @@
 [package]
-name = "defend-lyrics"
-version = "2.3.2"
+name = "lyrisle"
+version = "2.4.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 description = "Spotify lyrics and a music island over your games"

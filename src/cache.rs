@@ -1,11 +1,11 @@
-//! Small text files under %LOCALAPPDATA%\defend-lyrics\cache.
+//! Small text files under %LOCALAPPDATA%\lyrisle\cache.
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::time::Duration;
 
 pub fn dir(var: &str) -> PathBuf {
     let base = std::env::var_os(var).map_or_else(std::env::temp_dir, PathBuf::from);
-    base.join("defend-lyrics")
+    base.join("lyrisle")
 }
 
 fn path(key: &str) -> PathBuf {

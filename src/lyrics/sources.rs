@@ -59,14 +59,14 @@ fn new_agent() -> ureq::Agent {
         .tls_config(tls)
         .timeout_global(Some(Duration::from_secs(6)))
         .http_status_as_error(false)
-        .user_agent(concat!("defend-lyrics/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("lyrisle/", env!("CARGO_PKG_VERSION")))
         .build()
         .into()
 }
 
 /// The body, or nothing when the source has nothing.
 pub fn get(url: &str, params: &[(&str, &str)]) -> Result<Option<String>> {
-    let mut req = agent().get(url).header("X-Client-ID", concat!("defend-lyrics/", env!("CARGO_PKG_VERSION")));
+    let mut req = agent().get(url).header("X-Client-ID", concat!("lyrisle/", env!("CARGO_PKG_VERSION")));
     for (k, v) in params.iter().filter(|(_, v)| !v.is_empty()) {
         req = req.query(k, v);
     }

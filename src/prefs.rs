@@ -209,7 +209,7 @@ impl Prefs {
         p.round_rect(Rect::new(SIDE - 1.0, 0.0, 1.0, h), 0.0, hair);
 
         icon::mark(p, 19.0, 18.0, 23.0, with(WHITE, 0.85));
-        p.text("defend lyrics", 46.0, 20.0, 13.0, true, muted);
+        p.text("lyrisle", 46.0, 20.0, 13.0, true, muted);
         p.text("Settings", 22.0, 44.0, 24.0, true, ink);
         for (i, name) in TABS.iter().enumerate() {
             let r = Rect::new(12.0, 92.0 + i as f32 * 36.0, SIDE - 24.0, 34.0);
