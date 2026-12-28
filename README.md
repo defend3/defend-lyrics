@@ -37,7 +37,7 @@ A panel, a glass bar or floating text, over any game that runs in a window or bo
 - Held notes swell and glow, duets sit on both sides, and long lines always wrap
 - **Lock in Place** lets clicks through to the game
 
-<sub>In these pictures the words are shown as bars and the cover is a stand-in. In the app you see the real ones. lyrisle isn't connected to the artists shown.</sub>
+<sub>In these pictures the words and the cover are stand-ins, not the song's own. In the app you see the real ones. lyrisle isn't connected to the artists shown.</sub>
 
 ## Dynamic island
 
