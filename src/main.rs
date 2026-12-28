@@ -8,6 +8,7 @@ mod demo;
 mod kawarp;
 mod lyrics;
 mod motion;
+mod update;
 mod player;
 mod settings;
 mod theme;

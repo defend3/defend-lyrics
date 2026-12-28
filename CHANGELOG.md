@@ -2,6 +2,9 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.4.0.
 
+## 2.5.0
+- It updates itself: new versions come from GitHub, and go in when no music is playing. There's a setting to turn that off
+
 ## 2.4.0
 - defend lyrics is now called **lyrisle**. Settings, saved lyrics, originals and starting with Windows carry over by themselves. The Spicetify extension is called lyrisle now too, and keeps its settings
 

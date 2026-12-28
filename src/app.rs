@@ -1,6 +1,7 @@
 //! The windows on screen and the loop that keeps them moving.
 use crate::draw::{with, Painter, Rect, WHITE};
 use crate::burn::{Placed, Spot};
+use crate::update::{self, Updates};
 use crate::motion::{Cover, Frame};
 use crate::hindsight::{self, Song, Tape};
 use crate::looks::{self, Backdrop, Hit, Island, List, Scene};
@@ -278,6 +279,9 @@ struct Answer {
 pub struct App {
     settings: Settings,
     options: Arc<Mutex<Settings>>,
+    updates: Option<Updates>,
+    /// How many seconds nothing has been playing or used.
+    idle: f32,
     /// The song's cover that moves.
     cover: Option<Cover>,
     player: Option<Player>,
@@ -369,7 +373,16 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
     unsafe {
         let mut _once = CreateMutexW(None, true, w!("defend-lyrics-running"))?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
-            let Ok(h) = FindWindowW(w!("DefendLyrics"), None) else { return Ok(()) };
+            // One that's just quitting or starting has no window
+            let mut found = FindWindowW(w!("DefendLyrics"), None);
+            for _ in 0..20 {
+                if found.is_ok() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+                found = FindWindowW(w!("DefendLyrics"), None);
+            }
+            let h = found.unwrap_or_default();
             let here = demo || setup::installed();
             if !GetPropW(h, &HSTRING::from(VERSION)).is_invalid() && here {
                 // Running it again opens the settings of the one that's running
@@ -399,7 +412,8 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
             // Downloaded: it moves in and carries on from there. If it can't, it just runs from here.
             if let Ok(exe) = setup::install() {
                 let _ = CloseHandle(_once);
-                std::process::Command::new(exe).spawn()?;
+                // An update carries on where the old one was, without opening its window
+                std::process::Command::new(exe).args(quiet.then_some(setup::QUIET)).spawn()?;
                 return Ok(());
             }
         }
@@ -451,6 +465,8 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
         });
         let mut app = App {
             cover: (!demo || std::env::var_os("COVER").is_some()).then(|| Cover::start(std::env::var_os("COVER").map(Into::into))),
+            updates: (!demo).then(|| Updates::start(settings.updates)),
+            idle: 0.0,
             player: (!demo).then(|| Player::start(link.clone())),
             settings,
             options,
@@ -536,12 +552,25 @@ impl App {
             before = Instant::now();
             self.follow_player(dt as f64);
             self.follow_mouse();
+            self.update_when_idle(dt);
             let busy = self.draw(dt.min(0.1));
             if busy {
                 self.wait(before);
             } else {
                 self.rest();
             }
+        }
+    }
+
+    /// Puts a new version in at a good moment: nothing plays, no clip is being made, and the settings
+    /// aren't open.
+    fn update_when_idle(&mut self, dt: f32) {
+        let Some(u) = &self.updates else { return };
+        u.set(self.settings.updates);
+        let used = self.now.as_ref().is_some_and(|n| n.playing) || self.prefs.open || self.drag.is_some() || self.clip_state.lock().unwrap().part.is_some();
+        self.idle = if used { 0.0 } else { self.idle + dt };
+        if self.settings.updates && self.idle > 20.0 {
+            u.put_in(true);
         }
     }
 
@@ -1393,6 +1422,17 @@ impl App {
                         set(Key::Gpu, "Draw with the Graphics Card", "Usually less smooth while a game is using it."),
                         set(Key::Case, "Letter Case", "For all text: lyrics, titles and this window."),
                         set(Key::Trim, "Hide Featured Artists", "Leaves (feat. …) and (ft. …) out of song titles."),
+                        set(Key::Updates, "Update Automatically", "Gets new versions from GitHub, and puts them in when no music is playing."),
+                        match self.updates.as_ref().map(Updates::state).unwrap_or_default() {
+                            update::State::Ready(_) => row(Key::UpdateNow, "Updates", "A new version is ready.", Control::Button("Update Now")),
+                            state => row(Key::UpdateNow, "Updates", match state {
+                                update::State::Starting => "Putting it in…",
+                                update::State::Checking => "Looking…",
+                                update::State::Newest => "This is the newest version.",
+                                update::State::Failed => "Couldn't get updates. It tries again later.",
+                                _ => "Not checked yet.",
+                            }, Control::Button("Check Now")),
+                        },
                         row(Key::ResetAll, "All Settings", "Puts every setting back, places and sizes included.", Control::Button("Reset All")),
                         row(Key::Quit, "Quit", "Closing this window keeps it running on the taskbar.", Control::Button("Quit")),
                     ]),
@@ -1493,6 +1533,14 @@ impl App {
                     self.repaint();
                 }
                 Key::Hidden => self.hidden = !self.hidden,
+                Key::UpdateNow => {
+                    if let Some(u) = &self.updates {
+                        match u.state() {
+                            update::State::Ready(_) => u.put_in(false),
+                            _ => u.check(),
+                        }
+                    }
+                }
                 Key::Quit => return false,
                 _ => {
                     if let Some(on) = options::flag(&mut self.settings, key) {

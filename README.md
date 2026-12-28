@@ -21,7 +21,7 @@ There are two parts, and each works without the other:
 2. Open it. It installs itself for your account, adds a Start menu entry and starts. No admin rights needed.
 3. Play something in the Spotify desktop app.
 
-The app isn't signed, so Windows may warn you: **More info → Run anyway**. Opening a newer version updates it and keeps your settings. Remove it like any other app, under **Settings → Apps → Installed apps**.
+The app isn't signed, so Windows may warn you: **More info → Run anyway**. After that it keeps itself up to date and keeps your settings. Remove it like any other app, under **Settings → Apps → Installed apps**.
 
 > [!NOTE]
 > It only shows while Hindsight is open. Don't use Hindsight? Turn off **Hindsight → Only While Hindsight Is Open** in its settings.
@@ -61,7 +61,7 @@ Colours come from the album cover, and nearly everything can be changed: fonts, 
 
 The best timing wins: [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db), [lrc.red](https://lrc.red), [Unison](https://unison.betterlyrics.org), [LyricsPlus](https://github.com/ibratabian17/lyricsplus), Deezer and KuGou through [lrcmux](https://lrcmux.dev), and [LRCLIB](https://lrclib.net).
 
-To find lyrics, the song's title, artist, album and length go to those sites. Nothing else leaves your PC, there's no account and no tracking. The app also listens on `127.0.0.1:47835`, where only Spotify's own page can connect: the [Spicetify extension](#the-spicetify-extension) can send it lyrics and press Spotify's buttons.
+To find lyrics, the song's title, artist, album and length go to those sites. It asks GitHub for new versions a few times a day, which can be turned off. Nothing else leaves your PC, there's no account and no tracking. The app also listens on `127.0.0.1:47835`, where only Spotify's own page can connect: the [Spicetify extension](#the-spicetify-extension) can send it lyrics and press Spotify's buttons.
 
 ## The Spicetify extension
 

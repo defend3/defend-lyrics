@@ -73,6 +73,7 @@ pub fn flag(s: &mut Settings, key: Key) -> Option<&mut bool> {
         Key::Readable => &mut s.motion.readable,
         Key::WithHindsight => &mut s.with_hindsight,
         Key::ClipOverlay => &mut s.clip_overlay,
+        Key::Updates => &mut s.updates,
         Key::MovingCovers => &mut s.moving_covers,
         Key::HideAdlibs => &mut s.hide_adlibs,
         Key::ClipNotice => &mut s.clip_notice,

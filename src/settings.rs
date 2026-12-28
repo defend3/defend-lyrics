@@ -268,6 +268,8 @@ pub struct Settings {
     pub hide_adlibs: bool,
     /// Covers that move, from Apple Music.
     pub moving_covers: bool,
+    /// Puts new versions in by itself.
+    pub updates: bool,
     pub rate: Rate,
     /// Draw with the graphics card rather than the processor.
     pub gpu: bool,
@@ -318,6 +320,7 @@ impl Default for Settings {
             case: Case::Normal,
             hide_adlibs: false,
             moving_covers: true,
+            updates: true,
             rate: Rate::Screen,
             gpu: false,
             tray: false,

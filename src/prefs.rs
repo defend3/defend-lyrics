@@ -25,6 +25,8 @@ pub enum Key {
     Merge,
     HideAdlibs,
     MovingCovers,
+    Updates,
+    UpdateNow,
     Pace,
     Romanize,
     Source(usize),

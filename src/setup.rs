@@ -37,7 +37,16 @@ pub fn installed() -> bool {
 pub fn install() -> Result<PathBuf> {
     let to = exe();
     std::fs::create_dir_all(home())?;
-    std::fs::copy(std::env::current_exe()?, &to).context("copying the app")?;
+    // The old one has quit, but Windows can hold on to its file for a moment
+    let from = std::env::current_exe()?;
+    let mut tries = 0;
+    while let Err(e) = std::fs::copy(&from, &to) {
+        tries += 1;
+        if tries == 30 {
+            return Err(e).context("copying the app");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         link.SetPath(&HSTRING::from(to.as_os_str()))?;
