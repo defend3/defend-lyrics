@@ -2,6 +2,12 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.4.0.
 
+## 2.5.1
+- Animated covers that froze now play and keep looping
+- An animated cover that couldn't be fetched is tried again, instead of only with the next song
+- More albums get theirs: if Apple Music has several pages for one album, they're all checked
+- It keeps playing from one song to the next on the same album, and holds still while the music is paused
+
 ## 2.5.0
 - It updates itself: new versions come from GitHub, and go in when no music is playing. There's a setting to turn that off
 

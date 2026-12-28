@@ -815,9 +815,9 @@ impl App {
         let playing = now.as_ref().is_some_and(|n| n.playing);
         let looks_of = (settings.overlay_look.clone(), settings.island_look.clone());
         let motion = settings.motion.clone();
-        // Only while there's a cover to see, and the song plays
+        // Only while there's a cover to see. It holds still while the music is paused.
         let seen = (settings.island && settings.island_look.cover && top.shown > 0.0) || (matches!(settings.look, Look::Glass | Look::Panel) && main.shown > 0.0);
-        let moving = cover.as_ref().filter(|_| settings.moving_covers && seen && playing).and_then(Cover::frame).map(|(n, px, shown)| Frame { n, bgra: px.to_vec(), shown });
+        let moving = cover.as_ref().filter(|_| settings.moving_covers && seen).and_then(|c| c.frame(playing)).map(|(n, px, shown)| Frame { n, bgra: px.to_vec(), shown });
         let scene = Scene {
             now: now.as_ref(),
             time: self.time + early,

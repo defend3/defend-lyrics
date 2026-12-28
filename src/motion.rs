@@ -56,7 +56,7 @@ fn candidates(html: &str, m: &Meta) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     let albums = all.iter().filter(|(n, _, song)| !song && same(n));
     let songs = all.iter().filter(|(n, _, song)| *song && !title.is_empty() && norm(n).starts_with(&title));
-    for (_, id, _) in albums.take(2).chain(songs.take(2)) {
+    for (_, id, _) in albums.take(4).chain(songs.take(2)) {
         if !out.contains(id) {
             out.push(id.clone());
         }
@@ -124,7 +124,12 @@ fn folder() -> PathBuf {
 }
 
 fn saved_as(m: &Meta) -> String {
-    format!("cover {}\n{}", norm(&m.artist), if m.album.is_empty() { norm(&m.title) } else { norm(&m.album) })
+    format!("moving cover {}\n{}", norm(&m.artist), if m.album.is_empty() { norm(&m.title) } else { norm(&m.album) })
+}
+
+/// Whether two songs have the same cover: they're on one album, or they're the same song.
+fn one_cover(a: &Meta, b: &Meta) -> bool {
+    a.album == b.album && if a.album.is_empty() { a.title == b.title && a.artist == b.artist } else { a.artist == b.artist || by_same(&a.artist, &b.artist) }
 }
 
 /// The song's cover video on this computer, or none when its album has none. Found ones are kept.
@@ -135,7 +140,7 @@ pub fn find(m: &Meta) -> Result<Option<PathBuf>> {
         if !name.is_empty() && path.is_file() {
             return Ok(Some(path));
         }
-        if name.is_empty() && crate::cache::read(&key, 7).is_some() {
+        if name.is_empty() && crate::cache::read(&key, 2).is_some() {
             return Ok(None);
         }
     }
@@ -170,6 +175,8 @@ fn search(m: &Meta) -> Result<Option<(String, String)>> {
         return Ok(None);
     }
     let mut seen: Vec<String> = vec![];
+    // The album that's playing has been found, and that page's cover doesn't move
+    let mut still = false;
     let title = clean_title(&m.title);
     for words in [Some(&title), Some(&m.album).filter(|a| !a.is_empty() && plain(a) != norm(&title))].into_iter().flatten() {
         for id in candidates(&page(&format!("{WEB}/search"), Some(&format!("{} {words}", m.artist)))?, m) {
@@ -182,13 +189,16 @@ fn search(m: &Meta) -> Result<Option<(String, String)>> {
             if !by_same(&artist, &m.artist) {
                 continue;
             }
+            // There can be more pages for one album, like the clean one, and only some have the video.
+            // Another album's cover won't do though.
+            let own = !m.album.is_empty() && plain(&name) == plain(&m.album);
+            if still && !own {
+                continue;
+            }
             if let Some(v) = video(&html) {
                 return Ok(Some((id, v)));
             }
-            // This is the album that's playing, and its cover doesn't move
-            if !m.album.is_empty() && norm(&name) == norm(&m.album) {
-                return Ok(None);
-            }
+            still |= own;
         }
     }
     Ok(None)
@@ -212,10 +222,9 @@ mod playing {
     use std::path::Path;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
-    use windows::core::{GUID, HSTRING};
+    use windows::core::HSTRING;
     use windows::Win32::Media::MediaFoundation::*;
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
-    use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 
     /// Pictures are made this wide and high, which is plenty for a cover on the island.
     pub const SIDE: usize = 180;
@@ -238,7 +247,9 @@ mod playing {
         /// The time it plays, over all its rounds, of the picture before `next`.
         frame: Option<Vec<u8>>,
         next: Option<(f64, Vec<u8>)>,
+        /// When this round started, and the time in the video of its first and latest pictures.
         round: f64,
+        first: Option<f64>,
         last: f64,
     }
 
@@ -246,7 +257,7 @@ mod playing {
         pub fn open(path: &Path) -> Result<Self> {
             let reader = reader(path)?;
             let (size, stride) = layout(&reader)?;
-            Ok(Self { path: path.into(), reader, size, stride, frame: None, next: None, round: 0.0, last: 0.0 })
+            Ok(Self { path: path.into(), reader, size, stride, frame: None, next: None, round: 0.0, first: None, last: 0.0 })
         }
 
         /// The next picture and its time, starting over at the end.
@@ -261,16 +272,19 @@ mod playing {
                 }
                 if let Some(s) = sample {
                     self.last = time as f64 / 1e7;
-                    return Ok((self.round + self.last, self.picture(&s)?));
+                    // Some videos' clocks don't start at nothing
+                    let first = *self.first.get_or_insert(self.last);
+                    return Ok((self.round + (self.last - first).max(0.0), self.picture(&s)?));
                 }
                 if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
                     ends += 1;
                     anyhow::ensure!(ends < 2, "nothing in it");
                     // The last picture gets as long as any other
-                    self.round += self.last + 1.0 / 30.0;
-                    if unsafe { self.reader.SetCurrentPosition(&GUID::zeroed(), &PROPVARIANT::from(0i64)) }.is_err() {
-                        self.reader = reader(&self.path)?;
-                    }
+                    self.round += self.first.take().map_or(0.0, |f| (self.last - f).max(0.0)) + 1.0 / 30.0;
+                    // Opened again rather than wound back: these videos come in pieces without an index,
+                    // which winding back needs
+                    self.reader = reader(&self.path)?;
+                    (self.size, self.stride) = layout(&self.reader)?;
                 }
                 anyhow::ensure!(flags & MF_SOURCE_READERF_ERROR.0 as u32 == 0, "it can't be read");
             }
@@ -412,7 +426,7 @@ mod playing {
         pub fn follow(&self, song: Option<&Meta>) {
             let mut s = self.0.lock().unwrap();
             let same = match (&s.song, song) {
-                (Some(a), Some(b)) => a.title == b.title && a.artist == b.artist && a.album == b.album,
+                (Some(a), Some(b)) => one_cover(a, b),
                 (None, None) => true,
                 _ => false,
             };
@@ -421,10 +435,12 @@ mod playing {
             }
         }
 
-        /// The picture to show now. Asking keeps it playing for a moment more.
-        pub fn frame(&self) -> Option<(u64, Arc<Vec<u8>>, f32)> {
+        /// The picture to show now. Asking keeps it playing for a moment more, unless the music is paused.
+        pub fn frame(&self, playing: bool) -> Option<(u64, Arc<Vec<u8>>, f32)> {
             let mut s = self.0.lock().unwrap();
-            s.wanted = Some(Instant::now() + Duration::from_millis(400));
+            if playing {
+                s.wanted = Some(Instant::now() + Duration::from_millis(400));
+            }
             s.frame.as_ref().map(|(n, px, since)| (*n, px.clone(), (since.elapsed().as_secs_f32() / 0.5).min(1.0)))
         }
 
@@ -443,8 +459,10 @@ mod playing {
         }
 
         fn run(&self, fixed: Option<PathBuf>) {
-            let same = |a: &Meta, b: &Option<Meta>| b.as_ref().is_some_and(|b| a.title == b.title && a.artist == b.artist && a.album == b.album);
+            let same = |a: &Meta, b: &Option<Meta>| b.as_ref().is_some_and(|b| one_cover(a, b));
             let mut done: Option<Meta> = None;
+            // After something went wrong: for which song, how often, and when to try again
+            let mut failed: Option<(Meta, u32, Instant)> = None;
             loop {
                 std::thread::sleep(Duration::from_millis(150));
                 let song = self.0.lock().unwrap().song.clone();
@@ -453,6 +471,10 @@ mod playing {
                     continue;
                 };
                 if same(&song, &done) {
+                    continue;
+                }
+                failed = failed.filter(|f| one_cover(&song, &f.0));
+                if failed.as_ref().is_some_and(|f| Instant::now() < f.2) {
                     continue;
                 }
                 // Skipping through songs shouldn't look every one of them up
@@ -470,14 +492,30 @@ mod playing {
                 match fixed.clone().map_or_else(|| find(&song), |f| Ok(Some(f))) {
                     Ok(Some(path)) => {
                         tell(State::Moves, Some(path.clone()));
-                        if self.play(&path, &song).is_err() {
-                            tell(State::Failed, None);
+                        if self.play(&path, &song).is_ok() {
+                            // Another song took over
+                            continue;
+                        }
+                        // It's fetched again, in case the file is what's wrong
+                        if fixed.is_none() {
+                            let _ = std::fs::remove_file(&path);
                         }
                     }
-                    Ok(None) => tell(State::Still, None),
-                    Err(_) => tell(State::Failed, None),
+                    Ok(None) => {
+                        tell(State::Still, None);
+                        done = Some(song);
+                        continue;
+                    }
+                    Err(_) => {}
                 }
-                done = Some(song);
+                tell(State::Failed, None);
+                let times = failed.as_ref().map_or(0, |f| f.1) + 1;
+                if times >= 6 {
+                    // It won't work this time around
+                    done = Some(song);
+                    continue;
+                }
+                failed = Some((song, times, Instant::now() + Duration::from_secs(10 * times.min(12) as u64)));
             }
         }
 
@@ -489,7 +527,7 @@ mod playing {
             loop {
                 let wanted = {
                     let s = self.0.lock().unwrap();
-                    if !s.song.as_ref().is_some_and(|b| b.title == song.title && b.artist == song.artist && b.album == song.album) {
+                    if !s.song.as_ref().is_some_and(|b| one_cover(song, b)) {
                         return Ok(());
                     }
                     s.wanted.is_some_and(|w| w > Instant::now())
@@ -506,7 +544,7 @@ mod playing {
                     n += 1;
                     let px = Arc::new(reel.frame().cloned().unwrap_or_default());
                     let mut s = self.0.lock().unwrap();
-                    if s.song.as_ref().is_some_and(|b| b.title == song.title && b.artist == song.artist) {
+                    if s.song.as_ref().is_some_and(|b| one_cover(song, b)) {
                         let since = s.frame.as_ref().map_or_else(Instant::now, |f| f.2);
                         s.frame = Some((first | n, px, since));
                     }
@@ -534,6 +572,16 @@ mod tests {
         assert_eq!(candidates(html, &song("Blinding Lights", "The Weeknd", "After Hours")), ["1505683624", "1488408555"]);
         assert_eq!(candidates(html, &song("Sanguine Paradise", "Lil Uzi Vert", "Sanguine Paradise")), ["1459322716"]);
         assert!(candidates(html, &song("Something Else", "Who", "")).is_empty());
+    }
+
+    #[test]
+    fn songs_on_one_album_share_a_cover() {
+        let on = |t, a, al| song(t, a, al);
+        assert!(one_cover(&on("One", "Drake", "Her Loss"), &on("Two", "Drake, 21 Savage", "Her Loss")));
+        assert!(!one_cover(&on("One", "Drake", "Her Loss"), &on("Two", "Drake", "Views")));
+        assert!(!one_cover(&on("One", "Drake", "Hits"), &on("Two", "Future", "Hits")));
+        assert!(!one_cover(&on("One", "Drake", ""), &on("Two", "Drake", "")));
+        assert!(one_cover(&on("One", "Drake", ""), &on("One", "Drake", "")));
     }
 
     #[test]
