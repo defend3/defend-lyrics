@@ -52,7 +52,7 @@ macro_rules! choices {
     };
 }
 
-choices!(IslandStyle { Island => "Dynamic Island", Card => "Card" });
+choices!(IslandStyle { Island => "Dynamic Island", Live => "Live Activity", Player => "Player", Minimal => "Minimal", Card => "Card" });
 choices!(
     /// What's behind the words.
     Fill { Glow => "Glow", Colors => "Dynamic (Kawarp)", Cover => "Cover Art", Palette => "Cover Colours", Black => "Black", Clear => "None" }
@@ -266,6 +266,8 @@ pub struct Settings {
     pub case: Case,
     /// Leaves out what's in brackets.
     pub hide_adlibs: bool,
+    /// Covers that move, from Apple Music.
+    pub moving_covers: bool,
     pub rate: Rate,
     /// Draw with the graphics card rather than the processor.
     pub gpu: bool,
@@ -315,6 +317,7 @@ impl Default for Settings {
             motion: Default::default(),
             case: Case::Normal,
             hide_adlibs: false,
+            moving_covers: true,
             rate: Rate::Screen,
             gpu: false,
             tray: false,

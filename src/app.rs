@@ -1,13 +1,14 @@
 //! The windows on screen and the loop that keeps them moving.
 use crate::draw::{with, Painter, Rect, WHITE};
 use crate::burn::{Placed, Spot};
+use crate::motion::{Cover, Frame};
 use crate::hindsight::{self, Song, Tape};
 use crate::looks::{self, Backdrop, Hit, Island, List, Scene};
 use crate::lyrics::sources::{self, Meta};
 use crate::lyrics::{Lyrics, Timing};
 use crate::player::{Art, Command, Now, Player};
 use crate::prefs::{self, Act, Control, Groups, Key, Prefs, Row};
-use crate::settings::{InClips, Look, Rate, Settings, Shape, ZOOM};
+use crate::settings::{IslandStyle, InClips, Look, Rate, Settings, Shape, ZOOM};
 use crate::theme::Theme;
 use crate::{bridge, cache, demo, options, setup};
 use anyhow::Result;
@@ -277,6 +278,8 @@ struct Answer {
 pub struct App {
     settings: Settings,
     options: Arc<Mutex<Settings>>,
+    /// The song's cover that moves.
+    cover: Option<Cover>,
     player: Option<Player>,
     link: bridge::Shared,
     tape: Arc<Mutex<Tape>>,
@@ -442,6 +445,7 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
             hindsight::watch(t, options, say);
         });
         let mut app = App {
+            cover: (!demo || std::env::var_os("COVER").is_some()).then(|| Cover::start(std::env::var_os("COVER").map(Into::into))),
             player: (!demo).then(|| Player::start(link.clone())),
             settings,
             options,
@@ -584,6 +588,9 @@ impl App {
         } else if self.now.as_ref().is_some_and(|n| n.time() > 44.0) {
             self.now = Some(demo::now(0.0));
         }
+        if let Some(c) = &self.cover {
+            c.follow(self.now.as_ref().filter(|_| self.settings.moving_covers).map(|n| &n.song));
+        }
         let Some(now) = &self.now else { return };
         // Small differences are eased away, since the player's clock comes in steps
         let exact = now.time();
@@ -683,7 +690,8 @@ impl App {
             if let Some(n) = &self.now {
                 // The cover comes a moment after the song
                 let art = self.art.clone().filter(|a| a.key == n.key);
-                tape.songs.insert(n.key.clone(), Song { meta: n.song.clone(), art });
+                let cover = self.cover.as_ref().filter(|_| self.settings.moving_covers).and_then(Cover::file);
+                tape.songs.insert(n.key.clone(), Song { meta: n.song.clone(), art, cover });
             }
             if self.placed.overlay.is_some() || self.placed.island.is_some() {
                 tape.placed = Some(self.placed);
@@ -768,11 +776,14 @@ impl App {
         for p in [&mut self.main.painter, &mut self.top.painter, &mut self.third.painter] {
             p.case = self.settings.case;
         }
-        let App { settings, main, top, list, back, island, words, now, art, drag, .. } = self;
+        let App { settings, main, top, list, back, island, words, now, art, cover, drag, .. } = self;
         let clock = self.start.elapsed().as_secs_f32();
         let playing = now.as_ref().is_some_and(|n| n.playing);
         let looks_of = (settings.overlay_look.clone(), settings.island_look.clone());
         let motion = settings.motion.clone();
+        // Only while there's a cover to see, and the song plays
+        let seen = (settings.island && settings.island_look.cover && top.shown > 0.0) || (matches!(settings.look, Look::Glass | Look::Panel) && main.shown > 0.0);
+        let moving = cover.as_ref().filter(|_| settings.moving_covers && seen && playing).and_then(Cover::frame).map(|(n, px, shown)| Frame { n, bgra: px.to_vec(), shown });
         let scene = Scene {
             now: now.as_ref(),
             time: self.time + early,
@@ -781,6 +792,7 @@ impl App {
             searching: words.searching,
             failed: words.failed > 0 && words.lyrics.is_none(),
             art: art.as_ref(),
+            moving: moving.as_ref(),
             o: &looks_of.0,
             i: &looks_of.1,
             trim: settings.trim_feat,
@@ -969,6 +981,7 @@ impl App {
             searching: false,
             failed: false,
             art: None,
+            moving: None,
             o: &looks_of.0,
             i: &looks_of.1,
             trim: true,
@@ -1308,10 +1321,17 @@ impl App {
             3 => vec![
                 ("Island", vec![
                     set(Key::Island, "Show the Island", "It goes under Hindsight's island when that's on, and only adds what that one lacks."),
-                    set(Key::IslandStyle, "Style", "These show when Hindsight's own island is off."),
+                    set(Key::IslandStyle, "Style", match s.island_look.style {
+                        IslandStyle::Island => "The line being sung, beside the cover.",
+                        IslandStyle::Live => "Like one on an iPhone's Lock Screen: the cover, the line being sung, and how far the song is.",
+                        IslandStyle::Player => "Always open, with all of its buttons.",
+                        IslandStyle::Minimal => "Just the round cover, with how far the song is around it. Point at it to open it.",
+                        IslandStyle::Card => "Two rows: the song, and the line being sung.",
+                    }),
                     set(Key::IslandShows, "Shows", "While a line is being sung. The rest of the time it's the artist and title."),
                     set(Key::IslandArtist, "Main Artist Only", "Leaves the others out, so it doesn't get too long."),
                     set(Key::IslandCover, "Cover", ""),
+                    set(Key::MovingCovers, "Animated Covers", &format!("Covers that move, on the island, the panel and the glass bar, for albums that have one on Apple Music. It looks up the song there. {}", self.cover.as_ref().filter(|_| s.moving_covers).map_or("", Cover::says))),
                     set(Key::IslandBars, "Music Bars", ""),
                     set(Key::IslandOpens, "Open When Pointed At", ""),
                 ]),

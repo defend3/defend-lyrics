@@ -59,7 +59,7 @@ pub fn take(args: &[String]) -> Result<()> {
         if let Some((a, t)) = std::env::var("NAME").ok().and_then(|n| n.split_once('|').map(|(a, t)| (a.to_string(), t.to_string()))) {
             (now.song.artist, now.song.title) = (a, t);
         }
-        let s = Scene { now: Some(&now), time, lyrics: (!loading).then_some(&lyrics), lyrics_id: 1, searching: loading, failed: false, art: Some(&art), o: &set.overlay_look, i: &set.island_look, trim: true, mouse, dt: 1.0 / 60.0, clock: time as f32 };
+        let s = Scene { now: Some(&now), time, lyrics: (!loading).then_some(&lyrics), lyrics_id: 1, searching: loading, failed: false, art: Some(&art), moving: None, o: &set.overlay_look, i: &set.island_look, trim: true, mouse, dt: 1.0 / 60.0, clock: time as f32 };
         if let Some(steps) = std::env::var("WHEEL").ok().and_then(|w| w.parse::<f32>().ok()).filter(|_| (30..40).contains(&i)) {
             list.wheel(steps / 10.0);
         }
@@ -118,7 +118,7 @@ pub fn burn(args: &[String]) -> Result<()> {
         tape.history.note(1000.0 + i as f64 / 2.0, "demo", i as f64 / 2.0 + 3.0, true);
     }
     let now = demo::now(3.0);
-    tape.songs.insert("demo".into(), hindsight::Song { meta: now.song.clone(), art: Some(Arc::new(demo::art())) });
+    tape.songs.insert("demo".into(), hindsight::Song { meta: now.song.clone(), art: Some(Arc::new(demo::art())), cover: std::env::var_os("COVER").map(Into::into) });
     let screen = windows::Win32::Foundation::RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
     let look = match look.as_str() { "glass" => Look::Glass, "panel" => Look::Panel, _ => Look::Floating };
     tape.placed = Some(Placed {
@@ -130,4 +130,26 @@ pub fn burn(args: &[String]) -> Result<()> {
     let made = crate::burn::burn(&tape, &Default::default(), Path::new(ffmpeg), Path::new(clip), 1000.0 + length, length, Path::new(out), &|_| {});
     std::fs::write(format!("{out}.txt"), format!("{made:?}"))?;
     Ok(())
+}
+
+/// Plays a cover's video for so many seconds, and saves pictures of it side by side.
+pub fn cover(args: &[String]) -> Result<()> {
+    use crate::motion::{Reel, SIDE};
+    let [video, out, seconds] = args else { anyhow::bail!("--cover video.mp4 out.bgra seconds") };
+    let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
+    let told = |r: Result<String>| std::fs::write(format!("{out}.txt"), format!("{r:?}"));
+    let start = std::time::Instant::now();
+    let made = (|| {
+        let mut reel = Reel::open(Path::new(video))?;
+        let (mut all, mut new, n) = (vec![], 0, (seconds.parse::<f64>()? * 30.0) as usize);
+        for i in 0..n {
+            new += reel.go_to(i as f64 / 30.0)? as usize;
+            if i % (n / 6).max(1) == 0 {
+                all.extend_from_slice(reel.frame().map_or(&[][..], |f| &f[..]));
+            }
+        }
+        std::fs::write(out, &all)?;
+        Ok(format!("{SIDE} wide, {} pictures saved, {new} new of {n}, {:?}", all.len() / SIDE / SIDE / 4, start.elapsed()))
+    })();
+    Ok(told(made)?)
 }

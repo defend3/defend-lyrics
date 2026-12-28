@@ -43,6 +43,8 @@ A panel, a glass bar or floating text, over any game that runs in a window or bo
 
 The line being sung, at the top of your screen. Point at it for the cover, seek bar, shuffle, repeat and volume. Long lines slide through, so it never changes size.
 
+It comes in five styles: Dynamic Island, Live Activity, Player, Minimal and Card. Albums that have a moving cover on Apple Music get it here too, and there's a setting to turn that off.
+
 ## Make it yours
 
 <img src="docs/settings.png" alt="The settings window">
@@ -80,6 +82,7 @@ The same lines update it. More about it, and its source, are in [`spicetify`](sp
 
 ## Good to know
 
+- With Animated Covers on, the artist and title are looked up on Apple Music's public website. Nothing is signed in to.
 - Exclusive fullscreen covers every overlay. Use borderless.
 - Without the extension, the volume slider is Spotify's in Windows' mixer, so it also changes how loud it is in recordings.
 - Lyrics without timing only show in the panel.

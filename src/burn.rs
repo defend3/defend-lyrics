@@ -2,6 +2,7 @@
 //! It uses the FFmpeg that Hindsight comes with, and leaves the clip itself as it was.
 use crate::draw::{Painter, Rect};
 use crate::hindsight::Tape;
+use crate::motion::{Frame, Reel};
 use crate::lyrics::Timing;
 use crate::looks::{self, Backdrop, Island, List, Scene};
 use crate::settings::{Look, Settings};
@@ -157,6 +158,8 @@ fn draw<'a>(tape: &'a Tape, set: &Settings, placed: &Placed, (over, top): Pieces
     let (mut list, mut back, mut island) = (List::default(), Backdrop::default(), Island::default());
     (island.docked, island.up) = (placed.docked, placed.up);
     let (mut song, mut id) = ("", 0);
+    // The song's cover that moves, and when it began to
+    let mut cover: Option<(Reel, i64)> = None;
     let mut picture = Vec::new();
     // It runs a second ahead first, so everything is in place when the clip starts
     for i in -(FPS as i64)..frames {
@@ -164,7 +167,14 @@ fn draw<'a>(tape: &'a Tape, set: &Settings, placed: &Placed, (over, top): Pieces
         if let Some((key, time)) = at(i) {
             if key != song {
                 (song, id) = (key, id + 1);
+                let file = tape.songs.get(key).and_then(|s| s.cover.as_ref()).filter(|_| set.moving_covers);
+                cover = file.and_then(|f| Reel::open(f).ok()).map(|r| (r, i));
             }
+            // One that can't be played leaves the still cover
+            if cover.as_mut().is_some_and(|(reel, from)| reel.go_to((i - *from) as f64 / FPS).is_err()) {
+                cover = None;
+            }
+            let moving = cover.as_ref().and_then(|(reel, _)| Some(Frame { n: (id << 32) + (i + FPS as i64) as u64, bgra: reel.frame()?.clone(), shown: 1.0 }));
             let found = tape.songs.get(key);
             let now = found.map(|f| f.now(time));
             let scene = Scene {
@@ -175,6 +185,7 @@ fn draw<'a>(tape: &'a Tape, set: &Settings, placed: &Placed, (over, top): Pieces
                 searching: false,
                 failed: false,
                 art: found.and_then(|f| f.art.as_ref()),
+                moving: moving.as_ref(),
                 o: &set.overlay_look,
                 i: &set.island_look,
                 trim: set.trim_feat,

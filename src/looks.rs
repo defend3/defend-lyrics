@@ -7,6 +7,7 @@ use crate::lyrics::{at, at_alone, units, At, Join, Lyrics, Timing, Unit};
 use crate::lyrics::sources::main_artist;
 use crate::theme::Theme;
 use crate::settings::{Align, Fit, OpenFit, Words, Fill, Info, IslandLook, IslandStyle, Motion, OverlayLook, Previous, Shows};
+use crate::motion::{Frame, SIDE};
 use crate::player::{Art, Command, Now, ART};
 use std::sync::Arc;
 
@@ -23,6 +24,8 @@ pub struct Scene<'a> {
     /// No source could be reached.
     pub failed: bool,
     pub art: Option<&'a Arc<Art>>,
+    /// The cover's picture right now, when it's one that moves.
+    pub moving: Option<&'a Frame>,
     pub o: &'a OverlayLook,
     pub i: &'a IslandLook,
     /// Leave "(feat. …)" out of the title.
@@ -510,6 +513,9 @@ fn cover(p: &mut Painter, s: &Scene, r: Rect, radius: f32) {
     if let Some(a) = s.art {
         p.picture("cover", Arc::as_ptr(a) as u64, &a.bgra, (ART, ART), Rect::ALL, r, radius, 1.0);
     }
+    if let Some(f) = s.moving {
+        p.picture("moving", f.n, &f.bgra, (SIDE, SIDE), Rect::ALL, r, radius, f.shown);
+    }
 }
 
 // ─── Lyrics panel ────────────────────────────────────────────────────────────
@@ -667,6 +673,9 @@ const READABLE: f32 = 11.0;
 const OPEN: f32 = 200.0;
 const LEAST: f32 = 264.0;
 const WIDER: f32 = 392.0;
+/// How tall Live Activity is, and how big the round Minimal.
+const LIVE: f32 = 110.0;
+const MINIMAL: f32 = 46.0;
 /// Attached to Hindsight's island, it only has what that one lacks.
 const DOCKED: f32 = 92.0;
 const DOCKED_LEAST: f32 = 330.0;
@@ -838,16 +847,23 @@ impl Island {
 
     pub fn draw(&mut self, p: &mut Painter, back: &Backdrop, s: &Scene) -> bool {
         let look = s.i;
-        let open = (self.hovered && look.opens) || self.held.is_some();
+        // While it has something to say it needs room for words
+        let style = match look.style {
+            _ if self.docked => IslandStyle::Island,
+            IslandStyle::Minimal if self.notice.is_some() => IslandStyle::Island,
+            style => style,
+        };
+        let (minimal, live, player) = (style == IslandStyle::Minimal, style == IslandStyle::Live, style == IslandStyle::Player);
+        let open = (self.hovered && look.opens) || self.held.is_some() || player;
         self.top = if self.docked { 8.0 } else { look.gap.clamp(0.0, 40.0) };
-        let (docked, card) = (self.docked, !self.docked && look.style == IslandStyle::Card);
+        let (docked, card) = (self.docked, live || style == IslandStyle::Card);
         // Small, it shows the line being sung, and the song's name in between
         let line = s.synced().and_then(|l| match at_alone(&l.lines, s.time) {
             At::Line(i) => Some((l, i)),
             At::After(i) if s.time >= l.lines[i].start && s.time < l.lines[i].end + 2.0 => Some((l, i)),
             _ => None,
         });
-        let line = line.filter(|_| s.playing() && look.shows == Shows::Lyrics && self.notice.is_none());
+        let line = line.filter(|_| s.playing() && look.shows == Shows::Lyrics && self.notice.is_none() && !minimal && !player);
         // Hindsight's island already has the song's name, so under it only the bars are left
         let bare = docked && look.shows != Shows::Lyrics && self.notice.is_none();
         let (song, by) = s.title(look.main_artist);
@@ -864,15 +880,17 @@ impl Island {
         };
         // Room for the cover at the left and the bars at the right
         let bars = look.bars;
-        let tall: f32 = if card { 66.0 } else { 37.0 };
-        let left: f32 = if !look.cover { 18.0 } else if card { 70.0 } else { 43.0 };
+        let tall: f32 = if live { LIVE } else if card { 66.0 } else if minimal { MINIMAL } else { 37.0 };
+        let left: f32 = if !look.cover { 18.0 } else if live { 82.0 } else if card { 70.0 } else { 43.0 };
         let right = if bars { if card { 54.0 } else { 46.0 } } else { 18.0 };
         // A title that wouldn't be readable even on a row of its own may stretch it after all
-        let most = (p.width(&title, READABLE, true).max(p.width(&artist, READABLE, false)) + 1.0 + if docked { 32.0 } else { left + right }).clamp(MOST, 490.0);
+        let most = (p.width(&title, READABLE, true).max(p.width(&artist, READABLE, false)) + 1.0 + if docked { 32.0 } else { left + right }).clamp(if live { 345.0 } else { MOST }, 490.0);
         let limit = if look.fit == Fit::Set { total } else { MOST } - if docked { 32.0 } else { left + right };
         let stacked = !card && !docked && !artist.is_empty() && p.width(&name, READABLE, true) > limit;
         let small = if bare {
             (58.0, 26.0)
+        } else if minimal {
+            (MINIMAL, MINIMAL)
         } else {
             let sides = if docked { 32.0 } else { left + right };
             let named = if card {
@@ -884,7 +902,7 @@ impl Island {
             } + sides;
             let wide = match look.fit {
                 // Under Hindsight's island there's no name to go by
-                Fit::Name if !docked => named.clamp(if card { 230.0 } else { 170.0 }, most),
+                Fit::Name if !docked => named.clamp(if live { 280.0 } else if card { 230.0 } else { 170.0 }, most),
                 Fit::Grow => if card || line.is_none() { (if line.is_some() { text_w.min(total - sides) } else { 0.0 } + sides).max(named).clamp(140.0, most) } else { (text_w + sides).clamp(140.0, total) },
                 _ => total,
             };
@@ -892,7 +910,7 @@ impl Island {
         };
         // Open, it drops down at the width it already has
         let named = if stacked { p.width(&title, 13.0, true).max(p.width(&artist, 11.0, false)) } else { p.width(&name, 15.0, true) } + left + right;
-        let same = if look.fit == Fit::Grow { named.clamp(140.0, most) } else { small.0 };
+        let same = if look.fit == Fit::Grow || minimal { named.clamp(140.0, most) } else { small.0 };
         // The room the song's name has, whatever is showing now
         let named_room = if look.fit == Fit::Grow { same } else { small.0 } - if docked { 32.0 } else { left + right } + 1.0;
         self.full = match look.open_fit {
@@ -912,7 +930,7 @@ impl Island {
         let r = self.shape();
         let e = self.open;
         let full = if docked { 24.0 } else { 36.0 };
-        let round = small.1 / 2.0;
+        let round = if live { 28.0 } else { small.1 / 2.0 };
         let radius = round + (full - round) * e;
         if look.fill != Fill::Clear {
             for k in 0..5 {
@@ -926,21 +944,30 @@ impl Island {
             p.outline(r, radius, 1.0, with(WHITE, 0.16));
         }
         if !docked && look.cover {
-            let (small_art, small_in) = if card { (48.0, 9.0) } else { (26.0, 5.5) };
+            let (small_art, small_in) = if live { (56.0, 14.0) } else if minimal { (MINIMAL - 12.0, 6.0) } else if card { (48.0, 9.0) } else { (26.0, 5.5) };
             let (art, inset) = (small_art + (54.0 - small_art) * e, small_in + (18.0 - small_in) * e);
             // Open, it's a square with corners just soft enough to leave the cover whole
-            let corner = (small_art / 2.0 * (1.0 - e) + 7.0 * e).max(0.0);
+            let corner = (if live { 10.0 } else { small_art / 2.0 } * (1.0 - e) + 7.0 * e).max(0.0);
             cover(p, s, Rect::new(r.x + inset, r.y + inset, art, art), corner);
         }
         p.clip(r.grow(-1.0));
+        let part = s.now.map_or(0.0, |n| if n.song.duration > 0.0 { (s.time / n.song.duration).clamp(0.0, 1.0) as f32 } else { 0.0 });
         // Docked, the line being sung stays while the controls open under it
         let closed = if docked { 1.0 } else { (1.0 - e * 2.2).clamp(0.0, 1.0) };
         if closed <= 0.0 {
             // Out of sight it doesn't follow the song, so it starts over with the line that's sung by then
             self.list = List::default();
+        } else if minimal {
+            // How far the song is goes around the cover
+            let (x, y, reach) = (r.x + r.w / 2.0, r.y + MINIMAL / 2.0, MINIMAL / 2.0 - 3.0);
+            let arc = |part: f32| (0..=(96.0 * part).ceil() as usize).map(|i| ((i as f32 / 96.0).min(part) * std::f32::consts::TAU).sin_cos()).map(|(sn, cs)| (x + sn * reach, y - cs * reach)).collect::<Vec<_>>();
+            p.line(&arc(1.0), 2.4, with(WHITE, 0.2 * closed));
+            if part > 0.004 {
+                p.line(&arc(part), 2.4, with(WHITE, 0.95 * closed));
+            }
         } else {
             let (left, right) = if docked { (16.0, 16.0) } else { (left, right) };
-            let area = Rect::new(r.x + left, r.y + if docked { 4.0 * e } else { 0.0 }, (r.w - left - right).max(1.0), tall.max(38.0));
+            let area = Rect::new(r.x + left, r.y + if docked { 4.0 * e } else if live { 8.0 } else { 0.0 }, (r.w - left - right).max(1.0), if live { 66.0 } else { tall.max(38.0) });
             let line_y = if docked { 7.0 } else if card { 32.0 } else { 9.0 };
             // Held words swell and glow past the line's ends
             p.clip(Rect::new(area.x - 8.0, area.y, area.w + 16.0, area.h));
@@ -974,12 +1001,22 @@ impl Island {
             if bare {
                 self.bars(p, s, r.x + r.w / 2.0 - 11.0, r.y + r.h / 2.0, (1.0 - e * 3.0).max(0.0));
             } else if !docked && bars {
-                self.bars(p, s, r.x + r.w - if card { 44.0 } else { 36.0 }, r.y + small.1 / 2.0, closed);
+                self.bars(p, s, r.x + r.w - if card { 44.0 } else { 36.0 }, r.y + if live { 42.0 } else { small.1 / 2.0 }, closed);
+            }
+            if let (true, Some(now)) = (live, s.now) {
+                let clock = |t: f64| format!("{}:{:02}", t as u64 / 60, t as u64 % 60);
+                let (gone, rest) = (clock(s.time.max(0.0)), format!("-{}", clock((now.song.duration - s.time).max(0.0))));
+                let (y, w) = (r.y + 83.0, p.width(&rest, 11.5, false));
+                p.text(&gone, r.x + 16.0, y, 11.5, false, with(WHITE, 0.7 * closed));
+                p.text(&rest, r.x + r.w - 16.0 - w, y, 11.5, false, with(WHITE, 0.7 * closed));
+                let (x, long) = (r.x + 52.0, r.w - 104.0);
+                p.round_rect(Rect::new(x, y + 5.0, long, 6.0), 3.0, with(WHITE, 0.24 * closed));
+                p.round_rect(Rect::new(x, y + 5.0, (long * part).max(6.0), 6.0), 3.0, with(WHITE, 0.9 * closed));
             }
         }
         let shown = ((e - 0.4) / 0.6).clamp(0.0, 1.0);
         if shown > 0.0 {
-            moving |= self.controls(p, s, r, shown, &song, &by);
+            moving |= if player { self.controls(p, s, r, shown, &title, &artist) } else { self.controls(p, s, r, shown, &song, &by) };
         }
         p.unclip();
         moving

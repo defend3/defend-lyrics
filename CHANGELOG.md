@@ -2,6 +2,10 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.3.0.
 
+## 2.3.0
+- Animated Covers: covers that move, for albums that have one on Apple Music, on the island, the panel, the glass bar and in clips. There's a setting to turn them off
+- Three new island styles: Live Activity, Player and Minimal
+
 ## 2.2.2
 - The island closes softly as soon as the mouse leaves it, rather than waiting and snapping shut
 - It opens faster, also while the music is paused

@@ -102,6 +102,8 @@ pub fn wall(t: SystemTime) -> f64 {
 pub struct Song {
     pub meta: Meta,
     pub art: Option<Arc<Art>>,
+    /// Its cover that moves.
+    pub cover: Option<PathBuf>,
 }
 
 impl Song {
@@ -142,7 +144,7 @@ pub fn picture(tape: &Tape, o: &OverlayLook, case: Case, end: f64, length: f64, 
                 song = s.into();
                 id += 1;
             }
-            let scene = Scene { now: None, time, lyrics: Some(lyrics), lyrics_id: id, searching: false, failed: false, art: None, o, i: &island, trim: true, mouse: None, dt: step as f32, clock: i as f32 * step as f32 };
+            let scene = Scene { now: None, time, lyrics: Some(lyrics), lyrics_id: id, searching: false, failed: false, art: None, moving: None, o, i: &island, trim: true, mouse: None, dt: step as f32, clock: i as f32 * step as f32 };
             let st = Style { look: o, area: Rect::new(15.0, 0.0, 970.0, 200.0), size: 38.0, align: 0.5, anchor: 48.0, ahead: 1, gap: 10.0, shadow: true, open: true, single: false };
             list.draw(&mut p, &st, &scene);
         }

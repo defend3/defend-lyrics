@@ -7,6 +7,7 @@ mod clip;
 mod demo;
 mod kawarp;
 mod lyrics;
+mod motion;
 mod player;
 mod settings;
 mod theme;
@@ -37,6 +38,7 @@ fn main() -> anyhow::Result<()> {
         Some("--shot") => shot::take(&args[1..]),
         Some("--find") => shot::find(&args[1..]),
         Some("--burn") => shot::burn(&args[1..]),
+        Some("--cover") => shot::cover(&args[1..]),
         Some("--clip") => shot::clip(&args[1..]),
         Some("--uninstall") => app::uninstall(),
         first => app::run(first == Some("--demo"), first == Some(setup::QUIET)),
