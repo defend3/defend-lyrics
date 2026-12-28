@@ -52,7 +52,7 @@ macro_rules! choices {
     };
 }
 
-choices!(IslandStyle { Island => "Dynamic Island", Live => "Live Activity", Player => "Player", Minimal => "Minimal", Card => "Card" });
+choices!(IslandStyle { Island => "Dynamic Island", Notch => "Notch", Live => "Live Activity", Player => "Player", Card => "Card" });
 choices!(
     /// What's behind the words.
     Fill { Glow => "Glow", Colors => "Dynamic (Kawarp)", Cover => "Cover Art", Palette => "Cover Colours", Black => "Black", Clear => "None" }
@@ -352,6 +352,10 @@ fn path() -> PathBuf {
 impl Settings {
     pub fn load() -> Self {
         let mut saved: serde_json::Value = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        // A style that was only in 2.3.0
+        if saved["islandLook"]["style"] == "minimal" {
+            saved["islandLook"]["style"] = "island".into();
+        }
         // How 2.1 saved it. Copies weren't seen in Hindsight, and nobody had picked them.
         if saved["inClips"] == "video" {
             saved["inClips"] = "clip".into();

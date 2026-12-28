@@ -673,9 +673,8 @@ const READABLE: f32 = 11.0;
 const OPEN: f32 = 200.0;
 const LEAST: f32 = 264.0;
 const WIDER: f32 = 392.0;
-/// How tall Live Activity is, and how big the round Minimal.
+/// How tall Live Activity is.
 const LIVE: f32 = 110.0;
-const MINIMAL: f32 = 46.0;
 /// Attached to Hindsight's island, it only has what that one lacks.
 const DOCKED: f32 = 92.0;
 const DOCKED_LEAST: f32 = 330.0;
@@ -847,15 +846,11 @@ impl Island {
 
     pub fn draw(&mut self, p: &mut Painter, back: &Backdrop, s: &Scene) -> bool {
         let look = s.i;
-        // While it has something to say it needs room for words
-        let style = match look.style {
-            _ if self.docked => IslandStyle::Island,
-            IslandStyle::Minimal if self.notice.is_some() => IslandStyle::Island,
-            style => style,
-        };
-        let (minimal, live, player) = (style == IslandStyle::Minimal, style == IslandStyle::Live, style == IslandStyle::Player);
+        let style = if self.docked { IslandStyle::Island } else { look.style };
+        let notch = style == IslandStyle::Notch;
+        let (live, player) = (style == IslandStyle::Live, style == IslandStyle::Player);
         let open = (self.hovered && look.opens) || self.held.is_some() || player;
-        self.top = if self.docked { 8.0 } else { look.gap.clamp(0.0, 40.0) };
+        self.top = if self.docked { 8.0 } else if notch { 0.0 } else { look.gap.clamp(0.0, 40.0) };
         let (docked, card) = (self.docked, live || style == IslandStyle::Card);
         // Small, it shows the line being sung, and the song's name in between
         let line = s.synced().and_then(|l| match at_alone(&l.lines, s.time) {
@@ -863,7 +858,7 @@ impl Island {
             At::After(i) if s.time >= l.lines[i].start && s.time < l.lines[i].end + 2.0 => Some((l, i)),
             _ => None,
         });
-        let line = line.filter(|_| s.playing() && look.shows == Shows::Lyrics && self.notice.is_none() && !minimal && !player);
+        let line = line.filter(|_| s.playing() && look.shows == Shows::Lyrics && self.notice.is_none() && !player);
         // Hindsight's island already has the song's name, so under it only the bars are left
         let bare = docked && look.shows != Shows::Lyrics && self.notice.is_none();
         let (song, by) = s.title(look.main_artist);
@@ -880,7 +875,7 @@ impl Island {
         };
         // Room for the cover at the left and the bars at the right
         let bars = look.bars;
-        let tall: f32 = if live { LIVE } else if card { 66.0 } else if minimal { MINIMAL } else { 37.0 };
+        let tall: f32 = if live { LIVE } else if card { 66.0 } else { 37.0 };
         let left: f32 = if !look.cover { 18.0 } else if live { 82.0 } else if card { 70.0 } else { 43.0 };
         let right = if bars { if card { 54.0 } else { 46.0 } } else { 18.0 };
         // A title that wouldn't be readable even on a row of its own may stretch it after all
@@ -889,8 +884,6 @@ impl Island {
         let stacked = !card && !docked && !artist.is_empty() && p.width(&name, READABLE, true) > limit;
         let small = if bare {
             (58.0, 26.0)
-        } else if minimal {
-            (MINIMAL, MINIMAL)
         } else {
             let sides = if docked { 32.0 } else { left + right };
             let named = if card {
@@ -910,7 +903,7 @@ impl Island {
         };
         // Open, it drops down at the width it already has
         let named = if stacked { p.width(&title, 13.0, true).max(p.width(&artist, 11.0, false)) } else { p.width(&name, 15.0, true) } + left + right;
-        let same = if look.fit == Fit::Grow || minimal { named.clamp(140.0, most) } else { small.0 };
+        let same = if look.fit == Fit::Grow { named.clamp(140.0, most) } else { small.0 };
         // The room the song's name has, whatever is showing now
         let named_room = if look.fit == Fit::Grow { same } else { small.0 } - if docked { 32.0 } else { left + right } + 1.0;
         self.full = match look.open_fit {
@@ -932,22 +925,32 @@ impl Island {
         let full = if docked { 24.0 } else { 36.0 };
         let round = if live { 28.0 } else { small.1 / 2.0 };
         let radius = round + (full - round) * e;
-        if look.fill != Fill::Clear {
+        if notch {
+            // A part of the screen's edge: black, whatever the background is
+            let (ear, corner) = (6.0 + 8.0 * e, 11.0 + 21.0 * e);
+            for k in (1..12).filter(|_| e > 0.02) {
+                let g = k as f32;
+                p.shape(&notch_shape(Rect::new(r.x - g, r.y, r.w + g * 2.0, r.h + g), (ear - g).max(0.5), corner + g), [0.0, 0.0, 0.0, 0.024 * e]);
+            }
+            p.shape(&notch_shape(r, ear, corner), [0.0, 0.0, 0.0, 1.0]);
+        } else if look.fill != Fill::Clear {
             for k in 0..5 {
                 let g = k as f32 * 1.5;
                 let under = Rect::new(r.x, r.y + 1.5, r.w, r.h).grow(g);
                 p.round_rect(under, radius + g, [0.0, 0.0, 0.0, 0.07 * look.opacity]);
             }
         }
-        back.paint(p, r, radius, look.fill, look.darkness, look.opacity);
-        if look.border {
+        if !notch {
+            back.paint(p, r, radius, look.fill, look.darkness, look.opacity);
+        }
+        if look.border && !notch {
             p.outline(r, radius, 1.0, with(WHITE, 0.16));
         }
         if !docked && look.cover {
-            let (small_art, small_in) = if live { (56.0, 14.0) } else if minimal { (MINIMAL - 12.0, 6.0) } else if card { (48.0, 9.0) } else { (26.0, 5.5) };
+            let (small_art, small_in) = if live { (56.0, 14.0) } else if card { (48.0, 9.0) } else { (26.0, 5.5) };
             let (art, inset) = (small_art + (54.0 - small_art) * e, small_in + (18.0 - small_in) * e);
             // Open, it's a square with corners just soft enough to leave the cover whole
-            let corner = (if live { 10.0 } else { small_art / 2.0 } * (1.0 - e) + 7.0 * e).max(0.0);
+            let corner = (if live { 10.0 } else if notch { 6.5 } else { small_art / 2.0 } * (1.0 - e) + 7.0 * e).max(0.0);
             cover(p, s, Rect::new(r.x + inset, r.y + inset, art, art), corner);
         }
         p.clip(r.grow(-1.0));
@@ -957,14 +960,6 @@ impl Island {
         if closed <= 0.0 {
             // Out of sight it doesn't follow the song, so it starts over with the line that's sung by then
             self.list = List::default();
-        } else if minimal {
-            // How far the song is goes around the cover
-            let (x, y, reach) = (r.x + r.w / 2.0, r.y + MINIMAL / 2.0, MINIMAL / 2.0 - 3.0);
-            let arc = |part: f32| (0..=(96.0 * part).ceil() as usize).map(|i| ((i as f32 / 96.0).min(part) * std::f32::consts::TAU).sin_cos()).map(|(sn, cs)| (x + sn * reach, y - cs * reach)).collect::<Vec<_>>();
-            p.line(&arc(1.0), 2.4, with(WHITE, 0.2 * closed));
-            if part > 0.004 {
-                p.line(&arc(part), 2.4, with(WHITE, 0.95 * closed));
-            }
         } else {
             let (left, right) = if docked { (16.0, 16.0) } else { (left, right) };
             let area = Rect::new(r.x + left, r.y + if docked { 4.0 * e } else if live { 8.0 } else { 0.0 }, (r.w - left - right).max(1.0), if live { 66.0 } else { tall.max(38.0) });
@@ -1153,6 +1148,19 @@ impl Island {
         }
         moving
     }
+}
+
+/// Hangs from the top edge: it curves out of it at both sides, and is rounded at the bottom. The
+/// corners bend in gradually rather than being parts of a circle.
+fn notch_shape(r: Rect, ear: f32, corner: f32) -> Vec<(f32, f32)> {
+    let corner = corner.min(r.h - ear).max(1.0);
+    let bend: Vec<(f32, f32)> = (0..=20).map(|i| (i as f32 / 20.0 * std::f32::consts::FRAC_PI_2).sin_cos()).map(|(s, c)| (s.max(0.0).powf(0.78), c.max(0.0).powf(0.78))).collect();
+    let mut left = vec![(r.x - ear, r.y - 2.0)];
+    left.extend(bend.iter().map(|(s, c)| (r.x - ear + ear * s, r.y + ear - ear * c)));
+    left.extend(bend.iter().map(|(s, c)| (r.x + corner - corner * c, r.y + r.h - corner + corner * s)));
+    let right: Vec<_> = left.iter().rev().map(|(x, y)| (r.x * 2.0 + r.w - x, *y)).collect();
+    left.extend(right);
+    left
 }
 
 /// A speaker with some waves, or crossed out with none.

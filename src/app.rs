@@ -934,6 +934,10 @@ impl App {
                     y = if island.up { r.bottom - self.dock as i32 - ph } else { r.top + self.dock as i32 - (6.0 * k) as i32 };
                 }
             }
+            if settings.island_look.style == IslandStyle::Notch && host.is_none() {
+                // It's a part of the edge, so it only moves along it
+                y = s.work.top;
+            }
             top.at = (x - pw / 2, y);
             // The mouse opens it, unless a game has hidden the cursor
             let mut c = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
@@ -1323,9 +1327,9 @@ impl App {
                     set(Key::Island, "Show the Island", "It goes under Hindsight's island when that's on, and only adds what that one lacks."),
                     set(Key::IslandStyle, "Style", match s.island_look.style {
                         IslandStyle::Island => "The line being sung, beside the cover.",
+                        IslandStyle::Notch => "Black and joined to the top edge, like a MacBook's. Background and gap don't change it.",
                         IslandStyle::Live => "Like one on an iPhone's Lock Screen: the cover, the line being sung, and how far the song is.",
                         IslandStyle::Player => "Always open, with all of its buttons.",
-                        IslandStyle::Minimal => "Just the round cover, with how far the song is around it. Point at it to open it.",
                         IslandStyle::Card => "Two rows: the song, and the line being sung.",
                     }),
                     set(Key::IslandShows, "Shows", "While a line is being sung. The rest of the time it's the artist and title."),
