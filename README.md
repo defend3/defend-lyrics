@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/hero.png" alt="lyrisle: word-by-word Spotify lyrics over your games"></p>
 
 <p align="center">
-  <a href="https://github.com/defend3/defend-lyrics/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/defend3/defend-lyrics?label=download&style=for-the-badge&color=6d4aff"></a>
+  <a href="https://github.com/defend3/lyrisle/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/defend3/lyrisle?label=download&style=for-the-badge&color=6d4aff"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%26%2011-3a2a5e?style=for-the-badge">
   <a href="LICENSE"><img alt="AGPL-3.0" src="https://img.shields.io/badge/licence-AGPL--3.0-3a2a5e?style=for-the-badge"></a>
 </p>
@@ -17,7 +17,7 @@ There are two parts, and each works without the other:
 
 ## Install
 
-1. Download **`lyrisle.exe`** from the [latest release](https://github.com/defend3/defend-lyrics/releases/latest).
+1. Download **`lyrisle.exe`** from the [latest release](https://github.com/defend3/lyrisle/releases/latest).
 2. Open it. It installs itself for your account, adds a Start menu entry and starts. No admin rights needed.
 3. Play something in the Spotify desktop app.
 
@@ -75,7 +75,7 @@ The same word-by-word lyrics inside Spotify itself. It works by itself, and the 
 ```powershell
 $to = "$env:APPDATA\spicetify\Extensions"
 New-Item -ItemType Directory -Force $to | Out-Null
-Invoke-WebRequest https://raw.githubusercontent.com/defend3/defend-lyrics/main/spicetify/dist/lyrisle.js -OutFile "$to\lyrisle.js"
+Invoke-WebRequest https://raw.githubusercontent.com/defend3/lyrisle/main/spicetify/dist/lyrisle.js -OutFile "$to\lyrisle.js"
 spicetify config extensions lyrisle.js
 spicetify apply
 ```
