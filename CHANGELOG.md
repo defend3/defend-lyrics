@@ -2,6 +2,10 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.4.0.
 
+## 2.5.2
+- Small text is clearer: an i no longer looks like an l
+- Lyrics that aren't moving are sharper
+
 ## 2.5.1
 - Animated covers that froze now play and keep looping
 - An animated cover that couldn't be fetched is tried again, instead of only with the next song

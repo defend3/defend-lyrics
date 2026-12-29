@@ -427,6 +427,7 @@ impl List {
                 dim: dim + (0.9f32.max(dim) - dim) * e.hot,
                 shadow: st.shadow,
                 lift: if simple { 0.0 } else { look.lift },
+                to_go: e.row.to_go(),
                 glow: if simple { 0.0 } else { look.glow },
                 swell: look.swell && !simple,
                 prompt: st.single,

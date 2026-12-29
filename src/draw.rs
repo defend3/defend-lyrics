@@ -3,7 +3,7 @@ use crate::bloom;
 use crate::lyrics::Unit;
 use crate::settings::Case;
 use anyhow::Result;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::rc::Rc;
@@ -70,6 +70,8 @@ struct Shaped {
     layout: IDWriteTextLayout,
     w: f32,
     h: f32,
+    /// How far under the top the letters stand.
+    base: f32,
 }
 
 pub struct Painter {
@@ -81,6 +83,8 @@ pub struct Painter {
     fonts: Option<IDWriteFontCollection>,
     round: ID2D1StrokeStyle,
     outlines: HashMap<(String, u32), Vec<ID2D1Geometry>>,
+    /// Which texts were drawn at which height, in the last picture and in this one.
+    stood: [HashSet<(String, i32)>; 2],
     canvas: Option<Canvas>,
     shaped: HashMap<(String, u32, bool), Shaped>,
     pictures: HashMap<&'static str, (u64, ID2D1Bitmap)>,
@@ -110,6 +114,8 @@ pub struct Light {
     pub window: Option<(f32, f32)>,
     /// How strongly words rise and held letters glow, and whether held letters swell.
     pub lift: f32,
+    /// How far down the line still has to move.
+    pub to_go: f32,
     pub glow: f32,
     pub swell: bool,
     /// Fully lit by the time its last word ends, for a line that leaves right then.
@@ -189,6 +195,11 @@ impl Painter {
                 ..Default::default()
             })?;
             let dw: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_ISOLATED)?;
+            // The letters' true shapes. Otherwise small ones are stretched to fit the pixels, and the stem
+            // of an i grows into its dot, so it reads as an l
+            if let Ok(params) = dw.CreateCustomRenderingParams(1.8, 0.5, 0.0, DWRITE_PIXEL_GEOMETRY_FLAT, DWRITE_RENDERING_MODE_OUTLINE) {
+                rt.SetTextRenderingParams(&params);
+            }
             let mut fonts = None;
             dw.GetSystemFontCollection(&mut fonts, false)?;
             let has = |name: &str| {
@@ -202,7 +213,7 @@ impl Painter {
                 &D2D1_STROKE_STYLE_PROPERTIES { startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, dashCap: D2D1_CAP_STYLE_ROUND, lineJoin: D2D1_LINE_JOIN_ROUND, miterLimit: 1.0, ..Default::default() },
                 None,
             )?;
-            Ok(Self { d2d, rt, dw, family: family.into(), fonts: own, round, outlines: HashMap::new(), canvas: None, shaped: HashMap::new(), pictures: HashMap::new(), scale: 1.0, origin: (0.0, 0.0), case: Case::Normal })
+            Ok(Self { d2d, rt, dw, family: family.into(), fonts: own, round, outlines: HashMap::new(), stood: Default::default(), canvas: None, shaped: HashMap::new(), pictures: HashMap::new(), scale: 1.0, origin: (0.0, 0.0), case: Case::Normal })
         }
     }
 
@@ -238,6 +249,8 @@ impl Painter {
             self.shaped.clear();
             self.outlines.clear();
         }
+        self.stood.swap(0, 1);
+        self.stood[1].clear();
         Ok(())
     }
 
@@ -455,7 +468,9 @@ impl Painter {
             let layout = self.dw.CreateTextLayout(&wide, &format, 10_000.0, 1000.0).ok()?;
             let mut m = DWRITE_TEXT_METRICS::default();
             layout.GetMetrics(&mut m).ok()?;
-            let s = Shaped { layout, w: m.widthIncludingTrailingWhitespace, h: m.height };
+            let (mut row, mut rows) = ([DWRITE_LINE_METRICS::default()], 0);
+            layout.GetLineMetrics(Some(&mut row), &mut rows).ok()?;
+            let s = Shaped { layout, w: m.widthIncludingTrailingWhitespace, h: m.height, base: row[0].baseline };
             self.shaped.insert(key, s.clone());
             Some(s)
         }
@@ -509,8 +524,20 @@ impl Painter {
         cut(lo)
     }
 
+    /// How far to move letters standing at `y`, so they stand right on a row of pixels. Small ones
+    /// blur in between: the gap under the dot of an i is hardly a pixel.
+    fn snap(&self, y: f32) -> f32 {
+        let at = y * self.scale + self.origin.1;
+        (at.round() - at) / self.scale
+    }
+
     pub fn text(&mut self, text: &str, x: f32, y: f32, size: f32, bold: bool, c: Color) {
         let (Some(s), Some(b)) = (self.shaped(text, size, bold), self.brush(c)) else { return };
+        // Only once it stands still, as moving by whole pixels isn't smooth
+        let at = (text.to_string(), (y * 256.0).round() as i32);
+        let still = self.stood[0].contains(&at);
+        self.stood[1].insert(at);
+        let y = y + if still { self.snap(y + s.base) } else { 0.0 };
         unsafe { self.rt.DrawTextLayout(Vector2 { X: x, Y: y }, &s.layout, &b, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | D2D1_DRAW_TEXT_OPTIONS_NO_SNAP) };
     }
 
@@ -595,6 +622,11 @@ impl Painter {
         }
         let (size, t) = (laid.size, l.time);
         let edge = size * bloom::EDGE;
+        // At rest the letters stand on whole pixels, before they're sung and after. On the way there it eases in.
+        let base = units.first().and_then(|u| self.shaped(&u.text, size, true)).map_or(0.0, |s| s.base);
+        let near = (1.0 - l.to_go.abs() * self.scale / 4.0).clamp(0.0, 1.0);
+        let up = size * bloom::LIFT * l.lift;
+        let up = if up * self.scale < 0.25 { up } else { (up * self.scale).round().max(1.0) / self.scale };
         for row in 0..laid.rows {
             let pieces: Vec<&Piece> = laid.pieces.iter().filter(|p| p.row == row).collect();
             let (Some(first), Some(last)) = (pieces.first(), pieces.last()) else { continue };
@@ -626,7 +658,8 @@ impl Painter {
             for p in pieces {
                 let u = &units[p.unit];
                 let top = y + laid.row_h * row as f32;
-                let rise = |from: f64| if l.words { size * bloom::LIFT * l.lift * bloom::lift(t - from) } else { 0.0 };
+                let top = top + near * self.snap(top + l.to_go + base);
+                let rise = |from: f64| if l.words { up * bloom::lift(t - from) } else { 0.0 };
                 if u.letters.is_empty() {
                     self.glyphs(&u.text, x + p.x, top - rise(u.start), size, &brush, l);
                     continue;

@@ -61,6 +61,11 @@ impl Row {
         }
     }
 
+    /// How far it still has to move.
+    pub fn to_go(&self) -> f32 {
+        self.next - self.y
+    }
+
     pub fn step(&mut self, dt: f32) -> bool {
         self.wait -= dt;
         if self.wait <= 0.0 {
