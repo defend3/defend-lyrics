@@ -293,6 +293,7 @@ pub fn watch(tape: Arc<Mutex<Tape>>, options: impl Fn() -> Settings, say: impl F
             let end = wall(made) - AFTER;
             let part = |p: f32| say(format!("Adding lyrics to {name}, {:.0}% done.", p * 100.0), Some(p));
             part(0.0);
+            let began = std::time::Instant::now();
             let tool = ffmpeg().filter(|_| set.in_clips != InClips::Animation);
             let copy = folder.parent().unwrap_or(&folder).join("Exports").join(format!("{name} with lyrics.mp4"));
             let result = match &tool {
@@ -318,7 +319,7 @@ pub fn watch(tape: Arc<Mutex<Tape>>, options: impl Fn() -> Settings, say: impl F
                 }
             };
             say(match result {
-                Ok((true, place)) => format!("{name} has its lyrics. {place}"),
+                Ok((true, place)) => format!("{name} has its lyrics, after {:.0} seconds. {place}", began.elapsed().as_secs_f32().max(1.0)),
                 Ok((false, _)) => format!("Nothing was playing during {name}."),
                 Err(e) => format!("Couldn't add lyrics to {name}: {e}"),
             }, None);

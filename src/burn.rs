@@ -11,8 +11,11 @@ use std::io::Write;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
+use std::sync::Arc;
 use windows::Win32::Foundation::RECT;
-use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, IDLE_PRIORITY_CLASS};
+use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, IDLE_PRIORITY_CLASS, THREAD_PRIORITY_BELOW_NORMAL};
 
 /// Where one of them was: its corner on the screen, its scale, and its size in units.
 #[derive(Debug, Clone, Copy)]
@@ -149,32 +152,108 @@ pub fn burn(tape: &Tape, set: &Settings, ffmpeg: &Path, clip: &Path, end: f64, l
     bail!("{last}")
 }
 
+/// The painting alone, to see how long it takes.
+pub fn paint_only(tape: &Tape, set: &Settings, end: f64, frames: i64) -> Result<()> {
+    let placed = tape.placed.context("nothing was on the screen")?;
+    let over = placed.overlay.map(|(look, spot)| (look, spot, piece(&spot, (1920, 1080))));
+    let top = placed.island.map(|spot| (spot, piece(&spot, (1920, 1080))));
+    let canvas = (over.map_or(2, |o| o.2.w).max(top.map_or(2, |t| t.1.w)), over.map_or(0, |o| o.2.h) + top.map_or(0, |t| t.1.h));
+    draw(tape, set, &placed, (over, top), canvas, frames, &|i| tape.history.at(end - (frames - i) as f64 / FPS), &|_| {}, &mut std::io::sink())
+}
+
 type Pieces = (Option<(Look, Spot, Piece)>, Option<(Spot, Piece)>);
 
+/// How many threads paint. Most of the processor is left for the game and FFmpeg.
+fn painters() -> usize {
+    let all = std::thread::available_parallelism().map_or(2, |n| n.get());
+    std::env::var("PAINTERS").ok().and_then(|n| n.parse().ok()).unwrap_or((all / 2).clamp(1, 4))
+}
+
+/// Sends every picture to FFmpeg. Painting takes by far the longest, so threads take turns: each goes
+/// through all of the clip, as every picture follows from the one before, but paints only its own.
 #[allow(clippy::too_many_arguments)]
-fn draw<'a>(tape: &'a Tape, set: &Settings, placed: &Placed, (over, top): Pieces, canvas: (i32, i32), frames: i64, at: &dyn Fn(i64) -> Option<(&'a str, f64)>, part_done: &dyn Fn(f32), pipe: &mut impl Write) -> Result<()> {
+fn draw<'a>(tape: &'a Tape, set: &Settings, placed: &Placed, pieces: Pieces, canvas: (i32, i32), frames: i64, at: &(dyn Fn(i64) -> Option<(&'a str, f64)> + Sync), part_done: &dyn Fn(f32), pipe: &mut impl Write) -> Result<()> {
+    let n = painters();
+    std::thread::scope(|all| {
+        let mut covers = Vec::new();
+        let from: Vec<_> = (0..n).map(|k| {
+            // A few pictures ahead is enough, they're big
+            let (to, from) = sync_channel(3);
+            let (cover_to, cover) = sync_channel(3);
+            covers.push(cover_to);
+            all.spawn(move || {
+                unsafe {
+                    let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                    let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+                }
+                if let Err(e) = paint(tape, set, placed, pieces, canvas, frames, at, (k as i64, n as i64), &cover, &to) {
+                    let _ = to.send(Err(e));
+                }
+            });
+            from
+        }).collect();
+        all.spawn(move || {
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            play_covers(tape, set, frames, at, &covers);
+        });
+        for i in 0..frames {
+            let picture = from[i as usize % n].recv().context("drawing stopped")??;
+            pipe.write_all(&picture)?;
+            if i % 15 == 0 {
+                part_done(i as f32 / frames as f32);
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Plays the songs' covers that move, once for all painters, and gives each the pictures for its turns.
+fn play_covers<'a>(tape: &Tape, set: &Settings, frames: i64, at: &(dyn Fn(i64) -> Option<(&'a str, f64)> + Sync), to: &[SyncSender<Option<Arc<Vec<u8>>>>]) {
+    let mut song = "";
+    // The cover, and when it began to play
+    let mut cover: Option<(Reel, i64)> = None;
+    let mut picture = None;
+    for i in -(FPS as i64)..frames {
+        if let Some((key, _)) = at(i) {
+            if key != song {
+                (song, picture) = (key, None);
+                let file = tape.songs.get(key).and_then(|s| s.cover.as_ref()).filter(|_| set.moving_covers);
+                cover = file.and_then(|f| Reel::open(f).ok()).map(|r| (r, i));
+            }
+            if let Some((reel, from)) = &mut cover {
+                match reel.go_to((i - *from) as f64 / FPS) {
+                    Ok(false) => {}
+                    Ok(true) => picture = reel.frame().cloned().map(Arc::new),
+                    // One that can't be played leaves the still cover
+                    Err(_) => (cover, picture) = (None, None),
+                }
+            }
+        }
+        if i >= 0 && to[i as usize % to.len()].send(picture.clone()).is_err() {
+            return;
+        }
+    }
+}
+
+/// Paints every `n`th picture, from number `k`.
+#[allow(clippy::too_many_arguments)]
+fn paint<'a>(tape: &'a Tape, set: &Settings, placed: &Placed, (over, top): Pieces, canvas: (i32, i32), frames: i64, at: &(dyn Fn(i64) -> Option<(&'a str, f64)> + Sync), (k, n): (i64, i64), covers: &Receiver<Option<Arc<Vec<u8>>>>, to: &SyncSender<Result<Vec<u8>>>) -> Result<()> {
     let mut p = Painter::new(set.overlay_look.font.family(), false)?;
     p.case = set.case;
     let (mut list, mut back, mut island) = (List::default(), Backdrop::default(), Island::default());
     (island.docked, island.up) = (placed.docked, placed.up);
     let (mut song, mut id) = ("", 0);
-    // The song's cover that moves, and when it began to
-    let mut cover: Option<(Reel, i64)> = None;
-    let mut picture = Vec::new();
     // It runs a second ahead first, so everything is in place when the clip starts
     for i in -(FPS as i64)..frames {
+        let mine = i >= 0 && i % n == k;
+        (p.dry, back.dry) = (!mine, !mine);
         p.begin_pixels(canvas.0, canvas.1)?;
+        let cover = if mine { covers.recv().ok().flatten() } else { None };
         if let Some((key, time)) = at(i) {
             if key != song {
                 (song, id) = (key, id + 1);
-                let file = tape.songs.get(key).and_then(|s| s.cover.as_ref()).filter(|_| set.moving_covers);
-                cover = file.and_then(|f| Reel::open(f).ok()).map(|r| (r, i));
             }
-            // One that can't be played leaves the still cover
-            if cover.as_mut().is_some_and(|(reel, from)| reel.go_to((i - *from) as f64 / FPS).is_err()) {
-                cover = None;
-            }
-            let moving = cover.as_ref().and_then(|(reel, _)| Some(Frame { n: (id << 32) + (i + FPS as i64) as u64, bgra: reel.frame()?.clone(), shown: 1.0 }));
+            let moving = cover.map(|bgra| Frame { n: (id << 32) + (i + FPS as i64) as u64, bgra: bgra.to_vec(), shown: 1.0 });
             let found = tape.songs.get(key);
             let now = found.map(|f| f.now(time));
             let scene = Scene {
@@ -212,11 +291,12 @@ fn draw<'a>(tape: &'a Tape, set: &Settings, placed: &Placed, (over, top): Pieces
             }
         }
         ensure!(p.end(), "drawing stopped");
-        if i >= 0 {
+        if mine {
+            let mut picture = Vec::new();
             p.straight(&mut picture);
-            pipe.write_all(&picture)?;
-            if i % 15 == 0 {
-                part_done(i as f32 / frames as f32);
+            if to.send(Ok(picture)).is_err() {
+                // FFmpeg has stopped
+                return Ok(());
             }
         }
     }

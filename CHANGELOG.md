@@ -2,6 +2,10 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.4.0.
 
+## 2.5.4
+- Lyrics go into clips faster: the drawing is shared by up to four processor cores. The result is exactly the same
+- Settings, Hindsight, Last Clip tells how long it took
+
 ## 2.5.3
 - "Your clip is ready" is shorter, and the island goes back to the song after a second and a half
 - Unfinished .part files are removed, if the app was closed while adding lyrics to a clip

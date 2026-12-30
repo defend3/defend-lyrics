@@ -75,6 +75,8 @@ struct Shaped {
 }
 
 pub struct Painter {
+    /// Everything is worked out as usual but nothing is painted, for a picture that someone else paints.
+    pub dry: bool,
     d2d: ID2D1Factory,
     rt: ID2D1DCRenderTarget,
     dw: IDWriteFactory,
@@ -213,7 +215,7 @@ impl Painter {
                 &D2D1_STROKE_STYLE_PROPERTIES { startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, dashCap: D2D1_CAP_STYLE_ROUND, lineJoin: D2D1_LINE_JOIN_ROUND, miterLimit: 1.0, ..Default::default() },
                 None,
             )?;
-            Ok(Self { d2d, rt, dw, family: family.into(), fonts: own, round, outlines: HashMap::new(), stood: Default::default(), canvas: None, shaped: HashMap::new(), pictures: HashMap::new(), scale: 1.0, origin: (0.0, 0.0), case: Case::Normal })
+            Ok(Self { dry: false, d2d, rt, dw, family: family.into(), fonts: own, round, outlines: HashMap::new(), stood: Default::default(), canvas: None, shaped: HashMap::new(), pictures: HashMap::new(), scale: 1.0, origin: (0.0, 0.0), case: Case::Normal })
         }
     }
 
@@ -238,11 +240,13 @@ impl Painter {
                 let old = SelectObject(dc, bitmap.into());
                 self.canvas = Some(Canvas { dc, bitmap, old, bits: bits.cast(), size });
             }
-            let c = self.canvas.as_ref().expect("made above");
-            self.rt.BindDC(c.dc, &RECT { left: 0, top: 0, right: size.0, bottom: size.1 })?;
-            self.rt.BeginDraw();
-            self.rt.Clear(Some(&color([0.0; 4])));
-            self.rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            if !self.dry {
+                let c = self.canvas.as_ref().expect("made above");
+                self.rt.BindDC(c.dc, &RECT { left: 0, top: 0, right: size.0, bottom: size.1 })?;
+                self.rt.BeginDraw();
+                self.rt.Clear(Some(&color([0.0; 4])));
+                self.rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            }
             self.place(1.0, 0.0, 0.0);
         }
         if self.shaped.len() > 4000 {
@@ -256,6 +260,9 @@ impl Painter {
 
     /// False when the graphics card was reset, and everything has to be made again.
     pub fn end(&mut self) -> bool {
+        if self.dry {
+            return true;
+        }
         unsafe {
             let r = self.rt.EndDraw(None, None);
             let _ = GdiFlush();
@@ -301,10 +308,15 @@ impl Painter {
     fn place(&self, s: f32, cx: f32, cy: f32) {
         let k = self.scale;
         let m = Matrix3x2 { M11: s * k, M12: 0.0, M21: 0.0, M22: s * k, M31: (cx - cx * s) * k + self.origin.0, M32: (cy - cy * s) * k + self.origin.1 };
-        unsafe { self.rt.SetTransform(&m) };
+        if !self.dry {
+            unsafe { self.rt.SetTransform(&m) };
+        }
     }
 
     fn brush(&self, c: Color) -> Option<ID2D1SolidColorBrush> {
+        if self.dry {
+            return None;
+        }
         unsafe { self.rt.CreateSolidColorBrush(&color(c), None).ok() }
     }
 
@@ -372,6 +384,9 @@ impl Painter {
     /// `part` of a picture (0 to 1 across) stretched over a rounded shape. `version` says when `bgra` changed.
     #[allow(clippy::too_many_arguments)]
     pub fn picture(&mut self, name: &'static str, version: u64, bgra: &[u8], size: (usize, usize), part: Rect, r: Rect, radius: f32, opacity: f32) {
+        if self.dry {
+            return;
+        }
         unsafe {
             let have = self.pictures.get(name).is_some_and(|p| p.0 == version);
             if !have {
@@ -443,11 +458,15 @@ impl Painter {
     }
 
     pub fn clip(&self, r: Rect) {
-        unsafe { self.rt.PushAxisAlignedClip(&r.d2d(), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE) };
+        if !self.dry {
+            unsafe { self.rt.PushAxisAlignedClip(&r.d2d(), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE) };
+        }
     }
 
     pub fn unclip(&self) {
-        unsafe { self.rt.PopAxisAlignedClip() };
+        if !self.dry {
+            unsafe { self.rt.PopAxisAlignedClip() };
+        }
     }
 
     fn shaped(&mut self, text: &str, size: f32, bold: bool) -> Option<Shaped> {
@@ -532,11 +551,12 @@ impl Painter {
     }
 
     pub fn text(&mut self, text: &str, x: f32, y: f32, size: f32, bold: bool, c: Color) {
-        let (Some(s), Some(b)) = (self.shaped(text, size, bold), self.brush(c)) else { return };
+        let Some(s) = self.shaped(text, size, bold) else { return };
         // Only once it stands still, as moving by whole pixels isn't smooth
         let at = (text.to_string(), (y * 256.0).round() as i32);
         let still = self.stood[0].contains(&at);
         self.stood[1].insert(at);
+        let Some(b) = self.brush(c) else { return };
         let y = y + if still { self.snap(y + s.base) } else { 0.0 };
         unsafe { self.rt.DrawTextLayout(Vector2 { X: x, Y: y }, &s.layout, &b, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | D2D1_DRAW_TEXT_OPTIONS_NO_SNAP) };
     }
@@ -617,7 +637,7 @@ impl Painter {
     /// Draws a line in the Bloom style: one soft edge of light runs along each row, words rise as
     /// they are sung, and the letters of held words swell and glow in turn.
     pub fn lyric(&mut self, laid: &Laid, units: &[Unit], x: f32, y: f32, l: &Light) {
-        if l.opacity < 0.01 {
+        if l.opacity < 0.01 || self.dry {
             return;
         }
         let (size, t) = (laid.size, l.time);

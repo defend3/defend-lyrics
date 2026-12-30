@@ -108,25 +108,10 @@ pub fn clip(args: &[String]) -> Result<()> {
 
 /// Puts the demo song into a video, as if the overlay and the island had been on a 1080p screen.
 pub fn burn(args: &[String]) -> Result<()> {
-    use crate::burn::{Placed, Spot};
-    use crate::settings::Look;
     let [ffmpeg, clip, out, length, look] = args else { anyhow::bail!("--burn ffmpeg clip.mp4 out.mp4 seconds look") };
     let length: f64 = length.parse()?;
-    let mut tape = Tape::default();
-    tape.lyrics.insert("demo".into(), Arc::new(demo::lyrics()));
-    for i in 0..(length * 2.0) as i32 + 8 {
-        tape.history.note(1000.0 + i as f64 / 2.0, "demo", i as f64 / 2.0 + 3.0, true);
-    }
-    let now = demo::now(3.0);
-    tape.songs.insert("demo".into(), hindsight::Song { meta: now.song.clone(), art: Some(Arc::new(demo::art())), cover: std::env::var_os("COVER").map(Into::into) });
-    let screen = windows::Win32::Foundation::RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
     let look = match look.as_str() { "glass" => Look::Glass, "panel" => Look::Panel, _ => Look::Floating };
-    tape.placed = Some(Placed {
-        overlay: Some((look, Spot { screen, at: (1400, 420), scale: 1.0, w: 460.0, h: 560.0 })),
-        island: Some(Spot { screen, at: (700, 0), scale: 1.0, w: 520.0, h: 290.0 }),
-        docked: false,
-        up: false,
-    });
+    let tape = demo_tape(length, look);
     let made = crate::burn::burn(&tape, &Default::default(), Path::new(ffmpeg), Path::new(clip), 1000.0 + length, length, Path::new(out), &|_| {});
     std::fs::write(format!("{out}.txt"), format!("{made:?}"))?;
     Ok(())
@@ -152,4 +137,33 @@ pub fn cover(args: &[String]) -> Result<()> {
         Ok(format!("{SIDE} wide, {} pictures saved, {new} new of {n}, {:?}", all.len() / SIDE / SIDE / 4, start.elapsed()))
     })();
     Ok(told(made)?)
+}
+
+/// How long the painting for a clip takes, without FFmpeg: `--pace out.txt seconds`.
+pub fn pace(args: &[String]) -> Result<()> {
+    let [out, length] = args else { anyhow::bail!("--pace out.txt seconds") };
+    let start = std::time::Instant::now();
+    let (tape, frames) = (demo_tape(length.parse()?, crate::settings::Look::Panel), (length.parse::<f64>()? * 30.0) as i64);
+    crate::burn::paint_only(&tape, &Default::default(), 1000.0 + length.parse::<f64>()?, frames)?;
+    std::fs::write(out, format!("{frames} pictures, {:?}", start.elapsed()))?;
+    Ok(())
+}
+
+fn demo_tape(length: f64, look: Look) -> Tape {
+    use crate::burn::{Placed, Spot};
+    let mut tape = Tape::default();
+    tape.lyrics.insert("demo".into(), Arc::new(demo::lyrics()));
+    for i in 0..(length * 2.0) as i32 + 8 {
+        tape.history.note(1000.0 + i as f64 / 2.0, "demo", i as f64 / 2.0 + 3.0, true);
+    }
+    let now = demo::now(3.0);
+    tape.songs.insert("demo".into(), hindsight::Song { meta: now.song.clone(), art: Some(Arc::new(demo::art())), cover: std::env::var_os("COVER").map(Into::into) });
+    let screen = windows::Win32::Foundation::RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
+    tape.placed = Some(Placed {
+        overlay: Some((look, Spot { screen, at: (1400, 420), scale: 1.0, w: 460.0, h: 560.0 })),
+        island: Some(Spot { screen, at: (700, 0), scale: 1.0, w: 520.0, h: 290.0 }),
+        docked: false,
+        up: false,
+    });
+    tape
 }

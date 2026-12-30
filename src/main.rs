@@ -38,6 +38,7 @@ fn main() -> anyhow::Result<()> {
     match args.first().map(String::as_str) {
         Some("--shot") => shot::take(&args[1..]),
         Some("--find") => shot::find(&args[1..]),
+        Some("--pace") => shot::pace(&args[1..]),
         Some("--burn") => shot::burn(&args[1..]),
         Some("--cover") => shot::cover(&args[1..]),
         Some("--clip") => shot::clip(&args[1..]),

@@ -54,6 +54,8 @@ impl Scene<'_> {
 /// The moving background, shared by everything that has one.
 #[derive(Default)]
 pub struct Backdrop {
+    /// Only moves on, without making the picture.
+    pub dry: bool,
     kawarp: Kawarp,
     pixels: Vec<u8>,
     version: u64,
@@ -94,7 +96,9 @@ impl Backdrop {
         let step = if s.playing() || self.kawarp.moving() { 0.03 } else { 0.12 };
         if self.since >= step || self.pixels.is_empty() {
             self.since = 0.0;
-            self.light = self.kawarp.draw(&mut self.pixels, m.saturation, m.brightness);
+            if !self.dry {
+                self.light = self.kawarp.draw(&mut self.pixels, m.saturation, m.brightness);
+            }
             self.version += 1;
         }
     }
