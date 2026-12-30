@@ -857,14 +857,14 @@ impl Island {
         let open = (self.hovered && look.opens) || self.held.is_some();
         self.top = if self.docked { 8.0 } else if notch { 0.0 } else { look.gap.clamp(0.0, 40.0) };
         let (docked, card) = (self.docked, live || style == IslandStyle::Card);
-        // Small, it shows the line being sung, and the song's name in between
+        // Small, it shows the line being sung, and the song's name when there's none
         let mut rest = false;
         let line = s.synced().and_then(|l| match at_alone(&l.lines, s.time) {
             At::Line(i) => Some((l, i)),
             // It stays through a short pause. After the last one the song's name comes back.
-            At::After(i) if (i > 0 || s.time >= l.lines[0].start) && (i + 1 < l.lines.len() || s.time < l.lines[i].end + 2.0) => Some((l, i)),
-            // Dots, except before the first line: there the song's name says what's playing
-            At::Break { next, .. } if next > 0 => {
+            At::After(i) if i + 1 < l.lines.len() || s.time < l.lines[i].end + 2.0 => Some((l, i)),
+            // Dots, before the first line as well
+            At::Break { next, .. } => {
                 rest = true;
                 Some((l, next))
             }
