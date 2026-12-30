@@ -2,6 +2,10 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.4.0.
 
+## 2.6.2
+- Clips with lyrics have a steady frame rate: when Hindsight skipped a picture while recording, the one before it is repeated
+- Some clips didn't get their lyrics when the video ended a moment before the sound. They do now
+
 ## 2.6.1
 - The island shows the dots before the first line too, like the overlay
 

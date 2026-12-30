@@ -46,6 +46,16 @@ fn run(ffmpeg: &Path, heavy: bool) -> Command {
     c
 }
 
+/// The frame rate a clip was meant to have. A recorder skips pictures when the computer is too busy,
+/// and then the clip has a little less. Repeating the one before fills those gaps.
+fn rate_in(said: &str) -> Option<u32> {
+    let line = said.lines().find(|l| l.contains("Video:"))?;
+    let number = |unit: &str| line.split(", ").find_map(|p| p.trim().split_once(unit)?.0.parse::<f64>().ok());
+    let (has, meant) = (number(" fps")?, number(" tbr")?);
+    // Not for clips whose rate isn't steady at all
+    ([24.0, 25.0, 30.0, 50.0, 60.0, 90.0, 120.0, 144.0, 165.0, 240.0].contains(&meant) && has <= meant && has > meant * 0.5).then_some(meant as u32)
+}
+
 /// A video's width and height, from what FFmpeg says about it.
 pub fn size_in(said: &str) -> Option<(u32, u32)> {
     let line = said.lines().find(|l| l.contains("Video:"))?;
@@ -104,7 +114,9 @@ pub fn burn(tape: &Tape, set: &Settings, ffmpeg: &Path, clip: &Path, end: f64, l
         return Ok(false);
     }
     let said = run(ffmpeg, false).arg("-i").arg(clip).output()?;
-    let (w, h) = size_in(&String::from_utf8_lossy(&said.stderr)).context("not a video")?;
+    let said = String::from_utf8_lossy(&said.stderr);
+    let (w, h) = size_in(&said).context("not a video")?;
+    let steady = rate_in(&said).map_or("null".into(), |r| format!("fps={r}"));
     std::fs::create_dir_all(out.parent().context("no folder")?)?;
     let part = out.with_extension("part");
     // Only the pieces that are drawn on go through the pipe, one above the other. Whole pictures of
@@ -113,13 +125,13 @@ pub fn burn(tape: &Tape, set: &Settings, ffmpeg: &Path, clip: &Path, end: f64, l
     let island = placed.island.filter(|_| set.clip_island).map(|spot| (spot, piece(&spot, (w, h))));
     let pieces: Vec<Piece> = overlay.iter().map(|o| o.2).chain(island.iter().map(|i| i.1)).collect();
     let canvas = (pieces.iter().map(|p| p.w).max().unwrap_or(2), pieces.iter().map(|p| p.h).sum::<i32>());
-    let mut filter = String::from("[1:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p");
+    let mut filter = format!("[0:v]{steady}[clip];[1:v]scale=out_color_matrix=bt709:out_range=tv,format=yuva420p");
     match pieces[..] {
         [a, b] => {
             filter += &format!(",split[s][t];[s]crop={}:{}:0:0[a];[t]crop={}:{}:0:{}[b];", a.w, a.h, b.w, b.h, a.h);
-            filter += &format!("[0:v][a]overlay={}:{}:eof_action=pass[m];[m][b]overlay={}:{}:eof_action=pass,format=yuv420p[v]", a.x, a.y, b.x, b.y);
+            filter += &format!("[clip][a]overlay={}:{}:eof_action=pass[m];[m][b]overlay={}:{}:eof_action=pass,format=yuv420p[v]", a.x, a.y, b.x, b.y);
         }
-        _ => filter += &format!("[a];[0:v][a]overlay={}:{}:eof_action=pass,format=yuv420p[v]", pieces[0].x, pieces[0].y),
+        _ => filter += &format!("[a];[clip][a]overlay={}:{}:eof_action=pass,format=yuv420p[v]", pieces[0].x, pieces[0].y),
     }
 
     const ENCODERS: [&[&str]; 4] = [
@@ -147,6 +159,9 @@ pub fn burn(tape: &Tape, set: &Settings, ffmpeg: &Path, clip: &Path, end: f64, l
             return Ok(true);
         }
         last = String::from_utf8_lossy(&done.stderr).lines().last().unwrap_or_default().to_string();
+        if let (Err(e), true) = (sent, last.is_empty()) {
+            last = e.to_string();
+        }
         let _ = std::fs::remove_file(&part);
     }
     bail!("{last}")
@@ -198,7 +213,11 @@ fn draw<'a>(tape: &'a Tape, set: &Settings, placed: &Placed, pieces: Pieces, can
         });
         for i in 0..frames {
             let picture = from[i as usize % n].recv().context("drawing stopped")??;
-            pipe.write_all(&picture)?;
+            if pipe.write_all(&picture).is_err() {
+                // FFmpeg has stopped. That's fine when the video has ended a little before the last
+                // pictures, and otherwise it says itself that it failed
+                return Ok(());
+            }
             if i % 15 == 0 {
                 part_done(i as f32 / frames as f32);
             }
@@ -301,4 +320,20 @@ fn paint<'a>(tape: &'a Tape, set: &Settings, placed: &Placed, (over, top): Piece
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rate_in;
+
+    #[test]
+    fn a_clip_gets_the_rate_it_was_meant_to_have() {
+        let said = |fps: &str, tbr: &str| format!("Input #0\n  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709, progressive), 1920x1080 [SAR 1:1 DAR 16:9], 14246 kb/s, {fps} fps, {tbr} tbr, 15360 tbn (default)\n");
+        assert_eq!(rate_in(&said("119.53", "120")), Some(120));
+        assert_eq!(rate_in(&said("60", "60")), Some(60));
+        // These keep their own timing
+        for (fps, tbr) in [("59.94", "59.94"), ("41.2", "1k"), ("20", "120"), ("30", "90k")] {
+            assert_eq!(rate_in(&said(fps, tbr)), None, "{fps} {tbr}");
+        }
+    }
 }
