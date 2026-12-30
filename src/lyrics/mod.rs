@@ -338,7 +338,8 @@ pub enum At {
     Nothing,
 }
 
-const BREAK: f64 = 5.0;
+/// Shorter ones are only a pause. The same as in Spicy Lyrics.
+const BREAK: f64 = 3.0;
 
 pub fn at(lines: &[Line], t: f64) -> At {
     let next = lines.partition_point(|l| l.start <= t);
@@ -357,13 +358,25 @@ pub fn at(lines: &[Line], t: f64) -> At {
 }
 
 /// A line on its own comes in this long before it's sung, so it's in place for its first word.
-const EARLY: f64 = 0.3;
+pub const EARLY: f64 = 0.3;
 /// When the line before it is still being sung, it comes in this much late at most.
 const LATE: f64 = 0.25;
 
+/// How long a line stays before a break once it's been sung, to be seen all lit.
+const HOLD: f64 = 0.4;
+
+/// Looking ahead mustn't end the line before a break early.
+pub fn sung_out(place: At, t: f64) -> At {
+    match place {
+        At::Break { next, start, .. } if next > 0 && t < start + HOLD => At::Line(next - 1),
+        At::Break { next, start, end } if next > 0 => At::Break { next, start: start + HOLD, end },
+        _ => place,
+    }
+}
+
 /// `at` for showing one line at a time: the next one waits until the current one has been sung.
 pub fn at_alone(lines: &[Line], t: f64) -> At {
-    let place = at(lines, t + EARLY);
+    let place = sung_out(at(lines, t + EARLY), t);
     if let At::Line(i) | At::After(i) = place {
         if i > 0 && i < lines.len() {
             let start = lines[i].start;
@@ -406,6 +419,15 @@ mod tests {
     fn dashes_and_unspaced_scripts_stay_split() {
         let line = line_of(vec![s("ah-", 0.0, 1.0, true), s("ah", 1.0, 2.5, false), s("夜", 3.0, 4.0, true), s("空", 4.0, 5.0, false)], false).unwrap();
         assert_eq!(units(&line, Join::default()).iter().map(|u| u.text.as_str()).collect::<Vec<_>>(), ["ah-", "ah", "夜", "空"]);
+    }
+
+    #[test]
+    fn a_line_before_a_break_is_sung_to_its_end() {
+        let l = vec![whole_line("a", 10.0, 12.0), whole_line("(b)", 12.5, 14.0), whole_line("c", 30.0, 31.0)];
+        assert_eq!(at_alone(&l, 13.8), At::Line(1));
+        assert_eq!(at_alone(&l, 14.3), At::Line(1));
+        assert_eq!(at_alone(&l, 14.5), At::Break { next: 2, start: 14.4, end: 29.5 });
+        assert_eq!(at_alone(&l, 29.3), At::After(2));
     }
 
     #[test]

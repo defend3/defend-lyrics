@@ -2,6 +2,11 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.4.0.
 
+## 2.6.0
+- Three dots fill up during a break in the lyrics, animated like in Spicy Lyrics. They're in the overlay and on the island, which went back to the song's name before
+- Breaks of three seconds or more count, rather than five
+- The last line before a break lights up fully before it goes
+
 ## 2.5.4
 - Lyrics go into clips faster: the drawing is shared by up to four processor cores. The result is exactly the same
 - Settings, Hindsight, Last Clip tells how long it took

@@ -1,9 +1,9 @@
 //! The four looks: floating text, the glass bar, the lyrics panel and the island.
-use crate::bloom::{follow, Row};
+use crate::bloom::{self, follow, Row};
 use crate::draw::{with, Laid, Light, Painter, Rect, WHITE};
 use crate::kawarp::{self, Kawarp};
 use crate::lyrics::sources::trim_feat;
-use crate::lyrics::{at, at_alone, units, At, Join, Lyrics, Timing, Unit};
+use crate::lyrics::{at, at_alone, sung_out, units, At, Join, Lyrics, Timing, Unit, EARLY};
 use crate::lyrics::sources::main_artist;
 use crate::theme::Theme;
 use crate::settings::{Align, Fit, OpenFit, Words, Fill, Info, IslandLook, IslandStyle, Motion, OverlayLook, Previous, Shows};
@@ -296,7 +296,7 @@ impl List {
             let length = s.now.map_or(0.0, |n| n.song.duration).max(1.0);
             At::Line(if look.auto_scroll { (s.time / length * l.lines.len() as f64) as usize } else { 0 })
         } else {
-            if st.single { at_alone(&l.lines, s.time) } else { at(&l.lines, s.time + look.lead as f64) }
+            if st.single { at_alone(&l.lines, s.time) } else { sung_out(at(&l.lines, s.time + look.lead as f64), s.time) }
         };
         let last = self.rows.len().saturating_sub(1);
         let (active, on, pause) = match place {
@@ -308,22 +308,22 @@ impl List {
         let waiting = place == At::After(active) && l.lines[active].start > s.time;
         let mut moving = false;
 
-        // Dots count an instrumental break down
-        let r = st.size * 0.13;
-        moving |= follow(&mut self.dots, if pause.is_some() { 1.0 } else { 0.0 }, 9.0, s.dt);
-        if let (Some((start, end)), true) = (pause, self.dots > 0.01) {
-            let through = ((s.time - start) / (end - start).max(0.1)).clamp(0.0, 1.0) as f32;
-            let breath = 1.0 + 0.09 * (s.clock * 2.4).sin();
-            let wide = r * 8.4;
-            let x0 = st.area.x + (st.area.w - wide) * st.align + r;
+        // Dots count an instrumental break down, and are gone when the next line comes in
+        moving |= follow(&mut self.dots, if pause.is_some() { 1.0 } else { 0.0 }, 14.0, s.dt);
+        if let Some((start, end)) = pause {
+            moving |= s.playing();
+            let early = if st.single { EARLY } else { look.lead as f64 };
+            let (each, grown) = bloom::dots((s.time - start) as f32, (end - early - start) as f32);
+            let r = st.size * if st.single { 0.2 } else { 0.17 };
+            // Far enough in for the first one to stay in place while they grow
+            let x = st.area.x + r * 1.2 + (st.area.w - r * 9.6) * st.align + r * 3.6;
             let y = st.area.y + st.anchor + self.shift + st.size * 0.62;
-            for k in 0..3 {
-                let lit = (through * 3.0 - k as f32).clamp(0.0, 1.0);
-                let (x, a) = (x0 + k as f32 * r * 3.2, self.dots * (0.3 + 0.7 * lit));
+            for (k, lit) in each.into_iter().enumerate() {
+                let (x, a) = (x + (k as f32 - 1.0) * r * 3.6 * grown, lit * self.dots);
                 if st.shadow {
-                    p.dot(x, y + 1.0, r * breath + 1.6, [0.0, 0.0, 0.0, a * 0.35]);
+                    p.dot(x, y + 1.0, r * grown + 1.6, [0.0, 0.0, 0.0, a * 0.35]);
                 }
-                p.dot(x, y, r * breath * (0.9 + 0.15 * lit), with(WHITE, a));
+                p.dot(x, y, r * grown, with(WHITE, a));
             }
         }
 
@@ -858,9 +858,16 @@ impl Island {
         self.top = if self.docked { 8.0 } else if notch { 0.0 } else { look.gap.clamp(0.0, 40.0) };
         let (docked, card) = (self.docked, live || style == IslandStyle::Card);
         // Small, it shows the line being sung, and the song's name in between
+        let mut rest = false;
         let line = s.synced().and_then(|l| match at_alone(&l.lines, s.time) {
             At::Line(i) => Some((l, i)),
-            At::After(i) if s.time >= l.lines[i].start && s.time < l.lines[i].end + 2.0 => Some((l, i)),
+            // It stays through a short pause. After the last one the song's name comes back.
+            At::After(i) if (i > 0 || s.time >= l.lines[0].start) && (i + 1 < l.lines.len() || s.time < l.lines[i].end + 2.0) => Some((l, i)),
+            // Dots, except before the first line: there the song's name says what's playing
+            At::Break { next, .. } if next > 0 => {
+                rest = true;
+                Some((l, next))
+            }
             _ => None,
         });
         let line = line.filter(|_| s.playing() && look.shows == Shows::Lyrics && self.notice.is_none());
@@ -872,6 +879,7 @@ impl Island {
         let size = if card { 17.0 } else { 15.5 };
         let total = look.width.clamp(160.0, 480.0);
         let text_w = match line {
+            Some(_) if rest => size * 2.0,
             Some((l, i)) => {
                 let u = units(&l.lines[i], Join { merge: s.o.merge, pace: s.o.pace, romanize: s.o.romanize });
                 p.lay(&u, size, 1e6, 0.0).width
