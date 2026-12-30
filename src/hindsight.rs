@@ -239,11 +239,27 @@ fn just_saved(name: &str, made: SystemTime) -> bool {
     named_time(name).is_some_and(|n| (made - n).abs() < 60)
 }
 
+/// Removes unfinished videos, from when the app was closed while it was adding lyrics. Only its own:
+/// they're beside the clip, under the clip's name.
+fn tidy(folder: &Path) {
+    let mut clips = Vec::new();
+    videos_in(folder, 2, &mut clips);
+    for (clip, _) in clips {
+        if clip.file_stem().is_some_and(|n| named_time(&n.to_string_lossy()).is_some()) {
+            for kind in ["part", "lyrics"] {
+                let _ = std::fs::remove_file(clip.with_extension(kind));
+            }
+        }
+    }
+}
+
 /// Waits for clips and puts lyrics in them. `say` is told how that's going.
 pub fn watch(tape: Arc<Mutex<Tape>>, options: impl Fn() -> Settings, say: impl Fn(String, Option<f32>)) {
     let started = SystemTime::now();
     let mut done: HashSet<PathBuf> = HashSet::new();
     let mut sizes: HashMap<PathBuf, u64> = HashMap::new();
+    // Nothing is being made yet
+    tidy(&clips_folder(&options().clips_folder));
     loop {
         std::thread::sleep(Duration::from_millis(600));
         let set = options();

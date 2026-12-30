@@ -259,9 +259,9 @@ impl ClipState {
     fn notice(&self) -> Option<String> {
         match self.part {
             Some(p) => Some(format!("Adding lyrics to your clip  ·  {:.0}%", p * 100.0)),
-            None if self.at?.elapsed() > Duration::from_secs(6) => None,
-            None if self.text.contains("has its lyrics") => Some("Your clip is ready to watch".into()),
-            None if self.text.starts_with("Couldn't") => Some("Couldn't add lyrics to your clip".into()),
+            // Just long enough to read, as the song goes on meanwhile
+            None if self.text.contains("has its lyrics") && self.at?.elapsed() < Duration::from_millis(1500) => Some("Your clip is ready".into()),
+            None if self.text.starts_with("Couldn't") && self.at?.elapsed() < Duration::from_secs(4) => Some("Couldn't add lyrics to your clip".into()),
             None => None,
         }
     }
@@ -1402,7 +1402,7 @@ impl App {
                         row(Key::ClipState, "Last Clip", &if state.is_empty() { "None yet. Save a clip while music is playing.".to_string() } else { state }, Control::None),
                         set(Key::ClipOverlay, "Show the Lyrics Overlay", "When it was open."),
                         set(Key::ClipIsland, "Show the Island", "When it was on."),
-                        set(Key::ClipNotice, "Progress on the Island", "It shows how far a clip is, and when it's ready to watch."),
+                        set(Key::ClipNotice, "Progress on the Island", "It shows how far a clip is, and when it's ready."),
                         set(Key::KeepOriginals, "Keep the Originals", "Clips as they were before lyrics were added, in Videos, lyrisle, Originals. They take up as much space again."),
                         row(Key::OpenPictures, match s.in_clips { InClips::Copy => "Copies", InClips::Animation => "Lyrics for Clips", _ => "Originals" }, match s.in_clips { InClips::Copy => "In Hindsight's Exports folder. Hindsight shows them after a Scan in its Storage settings.", _ => "In Videos, in the folder lyrisle." }, Control::Button("Open Folder")),
                         row(Key::ChooseClips, "Hindsight's Clips", &format!("{}.{found}", folder.display()), Control::Button("Choose…")),

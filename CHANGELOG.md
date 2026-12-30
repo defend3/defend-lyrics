@@ -2,6 +2,10 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.4.0.
 
+## 2.5.3
+- "Your clip is ready" is shorter, and the island goes back to the song after a second and a half
+- Unfinished .part files are removed, if the app was closed while adding lyrics to a clip
+
 ## 2.5.2
 - Small text is clearer: an i no longer looks like an l
 - Lyrics that aren't moving are sharper
