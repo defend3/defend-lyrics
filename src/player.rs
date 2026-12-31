@@ -41,6 +41,12 @@ impl Now {
     }
 }
 
+/// Whether a song should have ended a while ago.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn ran_out(position: f64, duration: f64) -> bool {
+    duration > 0.0 && position > duration + 5.0
+}
+
 /// A cover as 256 by 256 pixels, premultiplied blue green red alpha.
 #[derive(Debug)]
 pub struct Art {
@@ -65,38 +71,98 @@ mod win {
     use anyhow::{Context, Result};
     use std::sync::{mpsc, Arc, Mutex};
     use std::time::Duration;
-    use windows::core::{Interface, PWSTR};
+    use windows::core::{Interface, RuntimeType, PWSTR};
     use windows::Media::Control::{
         GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
     };
     use windows::Media::MediaPlaybackAutoRepeatMode as Repeat;
     use windows::Storage::Streams::{Buffer, DataReader, InputStreamOptions};
-    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Foundation::{CloseHandle, ERROR_TIMEOUT};
     use windows::Win32::Graphics::Imaging::*;
     use windows::Win32::Media::Audio::*;
     use windows::Win32::System::Com::*;
     use windows::Win32::System::Threading::*;
+    use windows_future::{AsyncStatus, IAsyncOperation, IAsyncOperationWithProgress};
+
+    /// Waits for Windows to answer, but not forever: a player that has just closed never does.
+    trait Soon<T> {
+        fn soon(&self) -> windows::core::Result<T>;
+    }
+    impl<T: RuntimeType> Soon<T> for IAsyncOperation<T> {
+        fn soon(&self) -> windows::core::Result<T> {
+            answered(|| self.Status(), || drop(self.Cancel()))?;
+            self.GetResults()
+        }
+    }
+    impl<T: RuntimeType, P: RuntimeType> Soon<T> for IAsyncOperationWithProgress<T, P> {
+        fn soon(&self) -> windows::core::Result<T> {
+            answered(|| self.Status(), || drop(self.Cancel()))?;
+            self.GetResults()
+        }
+    }
+
+    fn answered(status: impl Fn() -> windows::core::Result<AsyncStatus>, stop: impl Fn()) -> windows::core::Result<()> {
+        let start = Instant::now();
+        while status()? == AsyncStatus::Started {
+            if start.elapsed() > Duration::from_secs(2) {
+                stop();
+                return Err(ERROR_TIMEOUT.into());
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        Ok(())
+    }
+
+    /// This long without a look at the player means that whatever looks has got stuck.
+    const STUCK: Duration = Duration::from_secs(12);
 
     #[derive(Default)]
     pub struct State {
-        pub now: Option<Now>,
+        now: Option<Now>,
+        /// When the player was last looked at.
+        seen: Option<Instant>,
+        /// Which thread is looking. An older one that got stuck stops when it wakes up.
+        turn: u64,
         pub art: Option<Arc<Art>>,
+    }
+
+    impl State {
+        pub fn now(&self) -> Option<&Now> {
+            self.now.as_ref().filter(|_| self.seen.is_some_and(|s| s.elapsed() < STUCK))
+        }
     }
 
     #[derive(Clone)]
     pub struct Player {
         pub state: Arc<Mutex<State>>,
         link: bridge::Shared,
-        press: mpsc::Sender<Command>,
+        press: Arc<Mutex<mpsc::Sender<Command>>>,
     }
 
     impl Player {
         pub fn start(link: bridge::Shared) -> Self {
             let (press, presses) = mpsc::channel();
-            let p = Self { state: Default::default(), link, press };
+            let p = Self { state: Default::default(), link, press: Arc::new(Mutex::new(press)) };
             let mine = p.clone();
-            std::thread::spawn(move || mine.run(presses));
+            std::thread::spawn(move || mine.run(presses, 0));
+            let watch = p.clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(2));
+                let turn = {
+                    let mut s = watch.state.lock().unwrap();
+                    if s.seen.is_none_or(|s| s.elapsed() < STUCK) {
+                        continue;
+                    }
+                    s.turn += 1;
+                    (s.now, s.seen) = (None, Some(Instant::now()));
+                    s.turn
+                };
+                let (press, presses) = mpsc::channel();
+                *watch.press.lock().unwrap() = press;
+                let next = watch.clone();
+                std::thread::spawn(move || next.run(presses, turn));
+            });
             p
         }
 
@@ -119,16 +185,25 @@ mod win {
                     _ => {}
                 }
             }
-            let _ = self.press.send(c);
+            let _ = self.press.lock().unwrap().send(c);
         }
 
-        fn run(self, presses: mpsc::Receiver<Command>) {
+        fn run(self, presses: mpsc::Receiver<Command>, turn: u64) {
             unsafe {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             }
             let mut manager: Option<Manager> = None;
             let mut quiet_until = Instant::now();
+            // Whether Spotify is open, and when that was looked up
+            let mut open = (false, None::<Instant>);
             loop {
+                {
+                    let mut s = self.state.lock().unwrap();
+                    if s.turn != turn {
+                        return;
+                    }
+                    s.seen = Some(Instant::now());
+                }
                 let first = presses.recv_timeout(Duration::from_millis(250));
                 // Dragging the volume sends many in a row: only the last of each kind counts
                 let mut queue: Vec<Command> = first.into_iter().collect();
@@ -139,9 +214,12 @@ mod win {
                     queue.push(c);
                 }
                 if manager.is_none() {
-                    manager = Manager::RequestAsync().and_then(|o| o.join()).ok();
+                    manager = Manager::RequestAsync().and_then(|o| o.soon()).ok();
                 }
-                let session = manager.as_ref().and_then(spotify);
+                if open.1.is_none_or(|t| t.elapsed() > Duration::from_secs(1)) {
+                    open = (crate::hindsight::open_app("spotify.exe").is_some(), Some(Instant::now()));
+                }
+                let session = manager.as_ref().and_then(|m| spotify(m, open.0));
                 for c in queue {
                     quiet_until = Instant::now() + Duration::from_millis(600);
                     if !self.link.lock().unwrap().send(c) {
@@ -152,11 +230,11 @@ mod win {
                 if Instant::now() < quiet_until {
                     continue;
                 }
-                self.look(session.as_ref());
+                self.look(session.as_ref(), turn);
             }
         }
 
-        fn look(&self, session: Option<&Session>) {
+        fn look(&self, session: Option<&Session>, turn: u64) {
             let (linked, cover) = {
                 let l = self.link.lock().unwrap();
                 (l.now.clone().filter(|_| l.linked()), l.cover.clone())
@@ -165,6 +243,9 @@ mod win {
             let now = linked.or_else(|| session.and_then(|s| read(s).ok()));
             let (new_art, key) = {
                 let mut s = self.state.lock().unwrap();
+                if s.turn != turn {
+                    return;
+                }
                 let key = now.as_ref().map(|n| n.key.clone());
                 let new = key.is_some() && s.art.as_ref().map(|a| &a.key) != key.as_ref();
                 s.now = now;
@@ -187,16 +268,24 @@ mod win {
         res.body_mut().with_config().limit(8 << 20).read_to_vec().ok()
     }
 
-    fn spotify(m: &Manager) -> Option<Session> {
-        m.GetSessions().ok()?.into_iter().find(|s| s.SourceAppUserModelId().is_ok_and(|id| id.to_string().to_lowercase().contains("spotify")))
+    /// Spotify's session. Windows can keep one for a while after the app has closed, and then have a
+    /// second when it's opened again, so the app has to be open and the latest one counts.
+    fn spotify(m: &Manager, open: bool) -> Option<Session> {
+        let told = |s: &Session| s.GetTimelineProperties().and_then(|t| t.LastUpdatedTime()).map_or(0, |t| t.UniversalTime);
+        m.GetSessions().ok()?.into_iter().filter(|s| {
+            let id = s.SourceAppUserModelId().map(|id| id.to_string().to_lowercase()).unwrap_or_default();
+            // In a browser it goes by another name
+            let app = id.ends_with("spotify.exe") || id.starts_with("spotifyab.");
+            id.contains("spotify") && (open || !app)
+        }).max_by_key(told)
     }
 
     fn read(s: &Session) -> Result<Now> {
-        let p = s.TryGetMediaPropertiesAsync()?.join()?;
+        let p = s.TryGetMediaPropertiesAsync()?.soon()?;
         let song = Meta { title: p.Title()?.to_string(), artist: p.Artist()?.to_string(), album: p.AlbumTitle()?.to_string(), duration: 0.0 };
         anyhow::ensure!(!song.title.is_empty(), "nothing playing");
         let info = s.GetPlaybackInfo()?;
-        let playing = info.PlaybackStatus()? == Status::Playing;
+        let mut playing = info.PlaybackStatus()? == Status::Playing;
         let line = s.GetTimelineProperties()?;
         let secs = |t: windows::Foundation::TimeSpan| t.Duration as f64 / 1e7;
         let duration = secs(line.EndTime()?);
@@ -204,6 +293,10 @@ mod win {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs_f64() + 11_644_473_600.0;
         let age = now - line.LastUpdatedTime()?.UniversalTime as f64 / 1e7;
         let position = secs(line.Position()?) + if playing && (0.0..3600.0).contains(&age) { age } else { 0.0 };
+        // Well past its own end, it isn't really playing any more: the player has stopped telling
+        if ran_out(position, duration) {
+            playing = false;
+        }
         let controls = info.Controls()?;
         let shuffle = controls.IsShuffleEnabled()?.then(|| info.IsShuffleActive().and_then(|v| v.Value()).unwrap_or(false));
         let repeat = controls.IsRepeatEnabled()?.then(|| match info.AutoRepeatMode().and_then(|v| v.Value()) {
@@ -231,23 +324,23 @@ mod win {
         }
         let s = s.context("Spotify isn't running")?;
         match c {
-            Command::Previous => s.TrySkipPreviousAsync()?.join()?,
-            Command::Toggle => s.TryTogglePlayPauseAsync()?.join()?,
-            Command::Next => s.TrySkipNextAsync()?.join()?,
-            Command::Shuffle(on) => s.TryChangeShuffleActiveAsync(on)?.join()?,
-            Command::Repeat(r) => s.TryChangeAutoRepeatModeAsync([Repeat::None, Repeat::List, Repeat::Track][r.min(2) as usize])?.join()?,
-            Command::Seek(t) => s.TryChangePlaybackPositionAsync((t * 1e7) as i64)?.join()?,
+            Command::Previous => s.TrySkipPreviousAsync()?.soon()?,
+            Command::Toggle => s.TryTogglePlayPauseAsync()?.soon()?,
+            Command::Next => s.TrySkipNextAsync()?.soon()?,
+            Command::Shuffle(on) => s.TryChangeShuffleActiveAsync(on)?.soon()?,
+            Command::Repeat(r) => s.TryChangeAutoRepeatModeAsync([Repeat::None, Repeat::List, Repeat::Track][r.min(2) as usize])?.soon()?,
+            Command::Seek(t) => s.TryChangePlaybackPositionAsync((t * 1e7) as i64)?.soon()?,
             Command::Volume(_) | Command::Refresh => true,
         };
         Ok(())
     }
 
     fn thumbnail(s: &Session) -> Result<Vec<u8>> {
-        let stream = s.TryGetMediaPropertiesAsync()?.join()?.Thumbnail()?.OpenReadAsync()?.join()?;
+        let stream = s.TryGetMediaPropertiesAsync()?.soon()?.Thumbnail()?.OpenReadAsync()?.soon()?;
         let size = stream.Size()? as u32;
         anyhow::ensure!(size > 0 && size < 8 << 20, "no cover");
         let buffer = Buffer::Create(size)?;
-        let filled = stream.ReadAsync(&buffer, size, InputStreamOptions::None)?.join()?;
+        let filled = stream.ReadAsync(&buffer, size, InputStreamOptions::None)?.soon()?;
         let mut bytes = vec![0; filled.Length()? as usize];
         DataReader::FromBuffer(&filled)?.ReadBytes(&mut bytes)?;
         Ok(bytes)
@@ -308,4 +401,16 @@ mod win {
         }
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ran_out;
+
+    #[test]
+    fn a_song_past_its_end_has_stopped() {
+        assert!(!ran_out(100.0, 200.0) && !ran_out(203.0, 200.0) && ran_out(230.0, 200.0));
+        // Not every player says how long a song is
+        assert!(!ran_out(500.0, 0.0));
+    }
 }

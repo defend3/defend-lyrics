@@ -614,7 +614,7 @@ impl App {
     fn follow_player(&mut self, dt: f64) {
         if let Some(p) = &self.player {
             let s = p.state.lock().unwrap();
-            self.now = s.now.clone();
+            self.now = s.now().cloned();
             if s.art.as_ref().map(Arc::as_ptr) != self.art.as_ref().map(Arc::as_ptr) {
                 self.art = s.art.clone();
                 self.theme = self.art.as_ref().map_or_else(Theme::default, |a| Theme::of(&a.rgb()));

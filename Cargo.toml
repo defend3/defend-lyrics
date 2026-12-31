@@ -1,6 +1,6 @@
 [package]
 name = "lyrisle"
-version = "2.6.3"
+version = "2.6.4"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 description = "Spotify lyrics and a music island over your games"
@@ -18,6 +18,7 @@ ureq = { version = "3", default-features = false, features = ["native-tls", "gzi
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.62"
 windows-numerics = "0.3"
+windows-future = "0.3"
 windows = { version = "0.62", features = [
   "Foundation", "Foundation_Collections", "Media", "Media_Control", "Storage_Streams",
   "Win32_Foundation", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite",

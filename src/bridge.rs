@@ -21,6 +21,8 @@ pub struct Link {
     /// Counts the lyrics sent, so changed ones for the same song are noticed.
     pub sent: u64,
     out: Option<mpsc::Sender<Command>>,
+    /// Counts the connections: only the latest one's end matters.
+    visit: u64,
 }
 
 pub type Shared = Arc<Mutex<Link>>;
@@ -41,7 +43,13 @@ pub fn serve(link: Shared, port: u16) {
     for stream in listener.incoming().flatten() {
         let link = link.clone();
         std::thread::spawn(move || {
-            let _ = talk(stream, &link);
+            let mut visit = 0;
+            let _ = talk(stream, &link, &mut visit);
+            let mut l = link.lock().unwrap();
+            if visit != 0 && l.visit == visit {
+                // Spotify has closed, or turned defend off
+                (l.now, l.out) = (None, None);
+            }
         });
     }
 }
@@ -56,12 +64,16 @@ fn only_spotify(req: &Request, res: Response) -> Result<Response, ErrorResponse>
     Err(no)
 }
 
-fn talk(stream: TcpStream, link: &Shared) -> anyhow::Result<()> {
+fn talk(stream: TcpStream, link: &Shared, visit: &mut u64) -> anyhow::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut ws = tungstenite::accept_hdr(stream, only_spotify).map_err(|e| anyhow::anyhow!("{e}"))?;
     ws.get_ref().set_read_timeout(Some(Duration::from_millis(40)))?;
     let (tx, rx) = mpsc::channel();
-    link.lock().unwrap().out = Some(tx);
+    {
+        let mut l = link.lock().unwrap();
+        l.visit += 1;
+        (*visit, l.out) = (l.visit, Some(tx));
+    }
     let mut asked: Option<Instant> = None;
     loop {
         // defend answers rather than sending on its own, since timers in a hidden window run late
@@ -158,5 +170,9 @@ mod tests {
             heard.push(ws.read().unwrap().to_text().unwrap().to_string());
         }
         assert_eq!((heard[0].as_str(), heard.last().unwrap().as_str()), (r#"{"cmd":"sync"}"#, r#"{"cmd":"volume","value":0.5}"#));
+        // Spotify closes: nothing is playing right away
+        drop(ws);
+        std::thread::sleep(Duration::from_millis(400));
+        assert!(link.lock().unwrap().now.is_none());
     }
 }

@@ -49,6 +49,11 @@ pub fn closed_height(w: f32, h: f32, dpi: f32) -> f32 {
 
 /// Hindsight's exe, when it's open, in the tray included.
 pub fn running() -> Option<PathBuf> {
+    open_app("hindsight.exe")
+}
+
+/// An app's exe, when it's open.
+pub fn open_app(exe: &str) -> Option<PathBuf> {
     unsafe {
         let all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
         let mut p = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
@@ -56,8 +61,8 @@ pub fn running() -> Option<PathBuf> {
         let mut found = None;
         while more && found.is_none() {
             let end = p.szExeFile.iter().position(|c| *c == 0).unwrap_or(0);
-            if String::from_utf16_lossy(&p.szExeFile[..end]).eq_ignore_ascii_case("hindsight.exe") {
-                found = Some(PathBuf::from("hindsight.exe"));
+            if String::from_utf16_lossy(&p.szExeFile[..end]).eq_ignore_ascii_case(exe) {
+                found = Some(PathBuf::from(exe));
                 if let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, p.th32ProcessID) {
                     let mut name = [0u16; 1024];
                     let mut n = name.len() as u32;

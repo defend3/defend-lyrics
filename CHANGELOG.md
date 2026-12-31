@@ -2,6 +2,9 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.4.0.
 
+## 2.6.4
+- The lyrics and the island leave when Spotify closes. They could go on with the old song, even after it was opened again
+
 ## 2.6.3
 - The overlay stays on a line until it's been sung and is fully lit, like in Spicy Lyrics. It moved on a third of a second early
 - When two lines overlap, both light up, and it stays on the first until that's done
