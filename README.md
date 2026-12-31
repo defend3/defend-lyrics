@@ -35,7 +35,7 @@ A panel, a glass bar or floating text, over any game that runs in a window or bo
 - **Drag** it anywhere, pull an **edge** to resize it, or a **corner** to make the words bigger too
 - **Click a line** to play from there, and **scroll** to reach the others
 - Held notes swell and glow, duets sit on both sides, and long lines always wrap
-- **Lock in Place** lets clicks through to the game
+- The **pin** keeps it in place and lets clicks through to the game. Click it again to let go
 
 <sub>In these pictures the words and the cover are stand-ins, not the song's own. In the app you see the real ones. lyrisle isn't connected to the artists shown.</sub>
 

@@ -2,6 +2,9 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.4.0.
 
+## 2.6.7
+- A pin on the lyrics panel, next to settings and close. Pinned, it stays put and clicks go through to the game, apart from the pin itself
+
 ## 2.6.6
 - Without Hindsight on the PC, the lyrics and the island show right away, and the options for Hindsight are left out
 

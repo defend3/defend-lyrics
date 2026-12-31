@@ -918,12 +918,15 @@ impl App {
             let (mx, my) = cursor();
             let mouse = ((mx - main.at.0) as f32 / k, (my - main.at.1) as f32 / k);
             let held = drag.as_ref().is_some_and(|d| d.what == Thing::Lyrics);
-            let usable = !settings.locked && !covered && cursor_shown() && !(island.hovered && top.shown > 0.0);
+            let free = !covered && cursor_shown() && !(island.hovered && top.shown > 0.0);
+            let usable = free && !settings.locked;
             let inside = Rect::new(0.0, 0.0, w, h).has(mouse.0, mouse.1);
             // Floating text has no box to see, so only its words wake it up
             let wakes = look != Look::Floating || self.over || list.areas.iter().any(|(r, _)| r.has(mouse.0, mouse.1));
             self.over = held || (usable && inside && wakes);
-            main.click_through(!self.over);
+            // Pinned, clicks go through all of it but the pin that lets go of it again
+            let pinned = settings.locked && look == Look::Panel && free && inside;
+            main.click_through(!self.over && !(pinned && looks::panel_buttons(w)[0].has(mouse.0, mouse.1)));
             let edges = if self.over { edges_at(mouse, (w, h)) } else { (0, 0) };
             let busy_drag = drag.as_ref().is_some_and(|d| d.moved);
             let scene = Scene { mouse: (self.over && !busy_drag && edges == (0, 0)).then_some(mouse), ..scene };
@@ -941,6 +944,9 @@ impl App {
                     Look::Panel => looks::panel(p, list, back, &scene, w, h),
                     _ => looks::floating(p, list, back, &scene, w, h),
                 };
+                if pinned {
+                    looks::pinned(p, w, mouse);
+                }
                 let shape = match drag.as_ref().filter(|_| held).map_or(edges, |d| d.edges) {
                     (0, 0) if held || (look == Look::Panel && looks::panel_buttons(w).iter().any(|b| b.has(mouse.0, mouse.1))) => IDC_ARROW,
                     (0, 0) if list.over_line() => IDC_HAND,
@@ -1076,7 +1082,14 @@ impl App {
                 let (m, size) = ((x / p.scale, y / p.scale), p.dc().map_or((0.0, 0.0), |d| (d.1 as f32 / p.scale, d.2 as f32 / p.scale)));
                 let button = looks::panel_buttons(size.0).iter().position(|b| b.has(m.0, m.1)).filter(|_| self.settings.look == Look::Panel);
                 match button {
-                    Some(0) => self.open_prefs(),
+                    Some(0) => {
+                        self.settings.locked = !self.settings.locked;
+                        self.prefs_seen.1 = true;
+                        self.save();
+                    }
+                    // The other buttons aren't there while it's pinned
+                    _ if self.settings.locked => {}
+                    Some(1) => self.open_prefs(),
                     Some(_) => self.toggle_lyrics(),
                     None => self.grab(Thing::Lyrics, edges_at(m, size)),
                 }
@@ -1374,7 +1387,7 @@ impl App {
                 ("Overlay", vec![
                     row(Key::Overlay, "Lyrics Overlay", "Also the microphone button on the island. Drag the overlay to move it, an edge to resize it, or a corner to make the words bigger. Click a line to play from there, and scroll to see the others.", Control::Switch(s.look != Look::Off)),
                     row(Key::Style, "Style", "Each style remembers its own place and size.", Control::Choice(vec!["Panel", "Glass Bar", "Floating Text"], match look { Look::Glass => 1, Look::Floating => 2, _ => 0 })),
-                    set(Key::Lock, "Lock in Place", "Clicks go through to the game, so the overlay can't be moved or clicked."),
+                    set(Key::Lock, "Pin in Place", "Clicks go through to the game, so the overlay can't be moved or clicked. The pin on the panel does the same, and lets go of it again."),
                     row(Key::ResetOverlay, "Place and Size", "Puts this style back where it started.", Control::Button("Reset")),
                 ]),
                 ("Text", vec![
@@ -1676,7 +1689,7 @@ impl App {
             let s = &self.settings;
             let items = [
                 (1, "Open lyrisle", false), (0, "", false),
-                (4, "Lyrics Overlay", s.look != Look::Off), (5, "Island", s.island), (7, "Lock the Overlay", s.locked), (2, "Hide Everything", self.hidden), (0, "", false),
+                (4, "Lyrics Overlay", s.look != Look::Off), (5, "Island", s.island), (7, "Pin the Overlay", s.locked), (2, "Hide Everything", self.hidden), (0, "", false),
                 (8, "Animated Covers", s.moving_covers), (9, "Hide Ad-libs", s.hide_adlibs), (0, "", false),
                 (10, "Lyrics in Clips", s.in_clips != InClips::Off), (11, "Only While Hindsight Is Open", s.with_hindsight), (0, "", false),
                 (6, "Start with Windows", setup::starts()), (3, "Quit", false),

@@ -529,8 +529,9 @@ fn cover(p: &mut Painter, s: &Scene, r: Rect, radius: f32) {
 // ─── Lyrics panel ────────────────────────────────────────────────────────────
 
 /// The panel's settings and close buttons, which show while the mouse is over it.
-pub fn panel_buttons(w: f32) -> [Rect; 2] {
-    [Rect::new(w - 82.0, 14.0, 34.0, 34.0), Rect::new(w - 46.0, 14.0, 34.0, 34.0)]
+/// Its pin, settings and close buttons.
+pub fn panel_buttons(w: f32) -> [Rect; 3] {
+    [Rect::new(w - 118.0, 14.0, 34.0, 34.0), Rect::new(w - 82.0, 14.0, 34.0, 34.0), Rect::new(w - 46.0, 14.0, 34.0, 34.0)]
 }
 
 pub fn panel(p: &mut Painter, list: &mut List, back: &Backdrop, s: &Scene, w: f32, h: f32) -> bool {
@@ -552,7 +553,7 @@ pub fn panel(p: &mut Painter, list: &mut List, back: &Backdrop, s: &Scene, w: f3
             cover(p, s, Rect::new(22.0, y, 50.0, 50.0), 9.0);
         }
         let (title, artist) = s.title(o.main_artist);
-        let room = w - x - if o.info == Info::Above && s.mouse.is_some() { 96.0 } else { 24.0 };
+        let room = w - x - if o.info == Info::Above && s.mouse.is_some() { 132.0 } else { 24.0 };
         let (title, artist) = (p.fit(&title, 17.0, true, room), p.fit(&artist, 14.0, false, room));
         p.text(&title, x, y + 4.0, 17.0, true, with(WHITE, 1.0));
         p.text(&artist, x, y + 27.0, 14.0, false, with(WHITE, SOFT));
@@ -604,18 +605,32 @@ pub fn panel(p: &mut Painter, list: &mut List, back: &Backdrop, s: &Scene, w: f3
     };
     p.unclip();
     if let Some((x, y)) = s.mouse {
-        let [gear, close] = panel_buttons(w);
-        // One pill, like the buttons on defend's lyrics page
-        let pill = Rect::new(gear.x - 2.0, gear.y - 2.0, 74.0, 38.0);
-        p.round_rect(pill, 19.0, [0.0, 0.0, 0.0, 0.45]);
-        p.round_rect(pill, 19.0, with(WHITE, 0.1));
-        for b in [gear, close].iter().filter(|b| b.has(x, y)) {
-            p.round_rect(*b, 17.0, with(WHITE, 0.18));
-        }
+        let all = panel_buttons(w);
+        pill(p, &all, (x, y));
+        let [pin, gear, close] = all;
+        icon::pin(p, pin, false, with(WHITE, 0.95));
         icon::gear(p, gear, with(WHITE, 0.95));
         icon::close(p, close, with(WHITE, 0.95));
     }
     moving
+}
+
+/// One pill behind buttons next to each other, like on defend's lyrics page.
+fn pill(p: &mut Painter, buttons: &[Rect], (x, y): (f32, f32)) {
+    let (Some(first), Some(last)) = (buttons.first(), buttons.last()) else { return };
+    let pill = Rect::new(first.x - 2.0, first.y - 2.0, last.x + last.w - first.x + 4.0, first.h + 4.0);
+    p.round_rect(pill, 19.0, [0.0, 0.0, 0.0, 0.45]);
+    p.round_rect(pill, 19.0, with(WHITE, 0.1));
+    for b in buttons.iter().filter(|b| b.has(x, y)) {
+        p.round_rect(*b, 17.0, with(WHITE, 0.18));
+    }
+}
+
+/// Once the panel is pinned, the pin is the only button left on it.
+pub fn pinned(p: &mut Painter, w: f32, mouse: (f32, f32)) {
+    let pin = panel_buttons(w)[0];
+    pill(p, &[pin], mouse);
+    icon::pin(p, pin, true, with(WHITE, 0.95));
 }
 
 /// Line icons in the style of defend's.
@@ -631,6 +646,19 @@ pub mod icon {
         let (x, y) = mid(r);
         p.line(&[(x - 4.8, y - 4.8), (x + 4.8, y + 4.8)], 1.7, c);
         p.line(&[(x + 4.8, y - 4.8), (x - 4.8, y + 4.8)], 1.7, c);
+    }
+
+    /// A pushpin: tilted, or straight and filled once it's in.
+    pub fn pin(p: &mut Painter, r: Rect, set: bool, c: Color) {
+        let (x, y) = mid(r);
+        let k = if set { 0.0 } else { std::f32::consts::FRAC_1_SQRT_2 };
+        let at = |(px, py): (f32, f32)| if set { (x + px, y + py) } else { (x + (px - py) * k, y + (px + py) * k) };
+        let body = [(-3.6, -7.6), (3.6, -7.6), (2.6, -6.2), (2.6, -2.0), (5.2, 1.4), (-5.2, 1.4), (-2.6, -2.0), (-2.6, -6.2), (-3.6, -7.6)].map(at);
+        if set {
+            p.shape(&body, c);
+        }
+        p.line(&body, 1.5, c);
+        p.line(&[at((0.0, 1.4)), at((0.0, 7.8))], 1.6, c);
     }
 
     pub fn gear(p: &mut Painter, r: Rect, c: Color) {

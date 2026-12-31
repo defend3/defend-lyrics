@@ -67,7 +67,13 @@ pub fn take(args: &[String]) -> Result<()> {
         p.begin(w, h)?;
         match look.as_str() {
             "glass" => looks::glass(&mut p, &mut list, &back, &s, w),
-            "panel" => looks::panel(&mut p, &mut list, &back, &s, w, h),
+            "panel" => {
+                let moving = looks::panel(&mut p, &mut list, &back, &s, w, h);
+                if std::env::var_os("PINNED").is_some() {
+                    looks::pinned(&mut p, w, (0.0, 0.0));
+                }
+                moving
+            }
             "floating" => looks::floating(&mut p, &mut list, &back, &s, w, h),
             _ => island.draw(&mut p, &back, &s),
         };
