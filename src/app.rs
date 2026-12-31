@@ -543,6 +543,7 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
         }
         // A game that wants every core shouldn't make the words stutter
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+        app.with_hindsight();
         app.turn();
         let _ = Shell_NotifyIconW(NIM_DELETE, &app.tray);
     }
@@ -824,9 +825,18 @@ impl App {
         });
     }
 
+    /// Without Hindsight on this PC, nothing waits for it and its settings aren't shown.
+    fn with_hindsight(&mut self) {
+        self.prefs.hindsight = self.hindsight.0 || hindsight::here();
+        if !self.prefs.hindsight && self.prefs.tab == prefs::HINDSIGHT {
+            self.prefs.tab = 0;
+        }
+    }
+
     fn draw(&mut self, dt: f32) -> bool {
         if self.hindsight.1.elapsed() > Duration::from_secs(3) {
             self.hindsight = (hindsight::running().is_some(), Instant::now());
+            self.with_hindsight();
         }
         // The settings are an ordinary window, that other windows can cover. While they're used, the lyrics
         // and the island go behind them, rather than them on top of everything.
@@ -867,7 +877,7 @@ impl App {
             dt,
             clock,
         };
-        let on = now.is_some() && !self.hidden && (self.demo || self.hindsight.0 || !settings.with_hindsight);
+        let on = now.is_some() && !self.hidden && (self.demo || self.hindsight.0 || !settings.with_hindsight || !self.prefs.hindsight);
         let mut busy = false;
         // Floating lyrics leave a few seconds after the music stops
         let resting = settings.look == Look::Floating && self.paused.is_some_and(|p| p.elapsed().as_secs_f32() > 6.0);
@@ -1415,7 +1425,7 @@ impl App {
             ],
             3 => vec![
                 ("Island", vec![
-                    set(Key::Island, "Show the Island", "It goes under Hindsight's island when that's on, and only adds what that one lacks."),
+                    set(Key::Island, "Show the Island", if self.prefs.hindsight { "It goes under Hindsight's island when that's on, and only adds what that one lacks." } else { "At the top of the screen, with the line being sung. Point at it for more." }),
                     set(Key::IslandStyle, "Style", match s.island_look.style {
                         IslandStyle::Island => "The line being sung, beside the cover.",
                         IslandStyle::Notch => "Black and joined to the top edge, like a MacBook's. Background and gap don't change it.",
@@ -1445,7 +1455,7 @@ impl App {
                 ("Place", vec![
                     set(Key::IslandGap, "Gap from the Top", ""),
                     row(Key::MoveIsland, "Move the Island", "Turn this on, drag the island, then turn it off.", Control::Switch(self.placing)),
-                    row(Key::ResetIsland, "Put It Back", "In the middle at the top, or under Hindsight's.", Control::Button("Reset")),
+                    row(Key::ResetIsland, "Put It Back", if self.prefs.hindsight { "In the middle at the top, or under Hindsight's." } else { "In the middle at the top." }, Control::Button("Reset")),
                 ]),
             ],
             4 => {
@@ -1671,7 +1681,8 @@ impl App {
                 (10, "Lyrics in Clips", s.in_clips != InClips::Off), (11, "Only While Hindsight Is Open", s.with_hindsight), (0, "", false),
                 (6, "Start with Windows", setup::starts()), (3, "Quit", false),
             ];
-            for (id, text, on) in items {
+            // The part for Hindsight is only there when Hindsight is
+            for (id, text, on) in items.into_iter().enumerate().filter(|(i, _)| self.prefs.hindsight || !(10..13).contains(i)).map(|i| i.1) {
                 let kind = if id == 0 { MF_SEPARATOR } else if on { MF_STRING | MF_CHECKED } else { MF_STRING };
                 let _ = AppendMenuW(m, kind, id, &HSTRING::from(text));
             }

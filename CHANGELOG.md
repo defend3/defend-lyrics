@@ -2,6 +2,9 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.4.0.
 
+## 2.6.6
+- Without Hindsight on the PC, the lyrics and the island show right away, and the options for Hindsight are left out
+
 ## 2.6.5
 - Closing the window keeps lyrisle running as an icon by the clock, rather than on the taskbar. Click the icon to open it again, or right-click it to quit
 - The icon's menu is dark, and has switches for the overlay, the island, animated covers, ad-libs, clips and starting with Windows

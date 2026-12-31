@@ -8,6 +8,8 @@ use std::collections::HashMap;
 pub const SIZE: (f32, f32) = (940.0, 700.0);
 const SIDE: f32 = 216.0;
 pub const TABS: [&str; 6] = ["Lyrics", "Overlay", "Background", "Island", "Hindsight", "General"];
+/// Which of them is only there with Hindsight.
+pub const HINDSIGHT: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Key {
@@ -141,6 +143,8 @@ pub enum Act {
 
 #[derive(Default)]
 pub struct Prefs {
+    /// Whether Hindsight is on this PC.
+    pub hindsight: bool,
     pub open: bool,
     pub tab: usize,
     /// Zero until it's first opened.
@@ -213,8 +217,8 @@ impl Prefs {
         icon::mark(p, 19.0, 18.0, 23.0, with(WHITE, 0.85));
         p.text("lyrisle", 46.0, 20.0, 13.0, true, muted);
         p.text("Settings", 22.0, 44.0, 24.0, true, ink);
-        for (i, name) in TABS.iter().enumerate() {
-            let r = Rect::new(12.0, 92.0 + i as f32 * 36.0, SIDE - 24.0, 34.0);
+        for (at, (i, name)) in TABS.iter().enumerate().filter(|(i, _)| *i != HINDSIGHT || self.hindsight).enumerate() {
+            let r = Rect::new(12.0, 92.0 + at as f32 * 36.0, SIDE - 24.0, 34.0);
             if i == self.tab {
                 p.round_rect(r, 8.0, with(t.ink, 0.14));
             } else if over(r) {

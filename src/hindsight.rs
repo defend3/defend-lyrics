@@ -52,6 +52,11 @@ pub fn running() -> Option<PathBuf> {
     open_app("hindsight.exe")
 }
 
+/// Whether Hindsight is on this PC. It keeps its things in one place, wherever the app itself is.
+pub fn here() -> bool {
+    std::env::var_os("LOCALAPPDATA").is_some_and(|d| PathBuf::from(d).join("Hindsight").is_dir())
+}
+
 /// An app's exe, when it's open.
 pub fn open_app(exe: &str) -> Option<PathBuf> {
     unsafe {

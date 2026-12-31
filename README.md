@@ -24,7 +24,7 @@ There are two parts, and each works without the other:
 The app isn't signed, so Windows may warn you: **More info → Run anyway**. After that it keeps itself up to date and keeps your settings. Remove it like any other app, under **Settings → Apps → Installed apps**.
 
 > [!NOTE]
-> It only shows while Hindsight is open. Don't use Hindsight? Turn off **Hindsight → Only While Hindsight Is Open** in its settings.
+> Hindsight is optional. If it's on your PC, lyrisle only shows while Hindsight is open, which you can turn off under **Hindsight → Only While Hindsight Is Open**. If it isn't, lyrisle always shows and leaves those settings out.
 
 ## Lyrics overlay
 
