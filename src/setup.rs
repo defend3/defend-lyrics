@@ -9,7 +9,7 @@ use windows::Win32::UI::Shell::*;
 const UNINSTALL: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\lyrisle");
 const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 const NAME: PCWSTR = w!("lyrisle");
-/// Started by Windows: it waits on the taskbar rather than opening its window.
+/// Started by Windows: it waits by the clock rather than opening its window.
 pub const QUIET: &str = "--quiet";
 
 fn home() -> PathBuf {

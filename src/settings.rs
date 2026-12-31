@@ -273,7 +273,8 @@ pub struct Settings {
     pub rate: Rate,
     /// Draw with the graphics card rather than the processor.
     pub gpu: bool,
-    /// An icon by the clock as well as on the taskbar.
+    /// An icon by the clock, where it goes when its window is closed. It was off at first, under another name.
+    #[serde(rename = "trayIcon")]
     pub tray: bool,
     /// Only show while Hindsight is open.
     pub with_hindsight: bool,
@@ -323,7 +324,7 @@ impl Default for Settings {
             updates: true,
             rate: Rate::Screen,
             gpu: false,
-            tray: false,
+            tray: true,
             with_hindsight: true,
             size: 1.0,
             floating_box: Look::Floating.shape(),

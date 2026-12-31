@@ -2,6 +2,10 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.4.0.
 
+## 2.6.5
+- Closing the window keeps lyrisle running as an icon by the clock, rather than on the taskbar. Click the icon to open it again, or right-click it to quit
+- The icon's menu is dark, and has switches for the overlay, the island, animated covers, ad-libs, clips and starting with Windows
+
 ## 2.6.4
 - The lyrics and the island leave when Spotify closes. They could go on with the old song, even after it was opened again
 

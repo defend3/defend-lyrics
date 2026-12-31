@@ -16,12 +16,14 @@ use anyhow::Result;
 use std::cell::{Cell, RefCell};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
-use windows::core::{w, HSTRING, PCWSTR};
+use windows::core::{w, HSTRING, PCSTR, PCWSTR};
+use windows::Wdk::System::SystemServices::RtlGetVersion;
+use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::*;
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
 use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_BELOW_NORMAL};
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -46,11 +48,14 @@ enum Event {
     Settings,
     Close,
     Clip,
+    /// The taskbar has started again, without the icons that were on it.
+    Taskbar,
 }
 
 thread_local! {
     static EVENTS: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
     /// The window that shows a special cursor, and which one.
+    static TASKBAR: Cell<u32> = Cell::new(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
     static CURSOR: Cell<(isize, PCWSTR)> = const { Cell::new((0, IDC_ARROW)) };
 }
 
@@ -79,7 +84,8 @@ extern "system" fn heard(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
                 SetCursor(LoadCursorW(None, CURSOR.get().1).ok());
                 return LRESULT(1);
             }
-            // Closed from the taskbar, which quits it like any other app
+            _ if msg == TASKBAR.get() && msg != 0 => tell(Event::Taskbar),
+            // Closed from the taskbar
             WM_CLOSE if GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 & WS_EX_APPWINDOW.0 != 0 => tell(Event::Close),
             WM_CLOSE => {}
             TRAY if matches!(lp.0 as u32 & 0xffff, WM_RBUTTONUP | WM_CONTEXTMENU) => tell(Event::Menu),
@@ -321,6 +327,10 @@ pub struct App {
     /// Where the bottom of Hindsight's island is while it's closed and open.
     dock: f32,
     tray: NOTIFYICONDATAW,
+    /// Whether the icon is there.
+    in_tray: bool,
+    /// How lyrics went into clips before the icon's menu turned that off.
+    clips_before: Option<InClips>,
     /// How the last clip went.
     clip_state: Arc<Mutex<ClipState>>,
     /// Where everything is on the screen, for the clips.
@@ -351,6 +361,28 @@ fn cursor() -> (i32, i32) {
     let mut m = POINT::default();
     let _ = unsafe { GetCursorPos(&mut m) };
     (m.x, m.y)
+}
+
+/// Has Windows draw the app's menus dark. There's no official way to ask, only the one Explorer uses
+/// itself, so it's skipped where that isn't there.
+fn dark_menus() {
+    unsafe {
+        let mut v = OSVERSIONINFOW { dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32, ..Default::default() };
+        // Windows 10 from the end of 2018
+        if RtlGetVersion(&mut v).is_err() || v.dwBuildNumber < 17763 {
+            return;
+        }
+        let Ok(lib) = LoadLibraryExW(w!("uxtheme.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) else { return };
+        if let Some(prefer) = GetProcAddress(lib, PCSTR(135 as _)) {
+            let prefer: extern "system" fn(i32) -> i32 = std::mem::transmute(prefer);
+            const ALWAYS_DARK: i32 = 2;
+            prefer(ALWAYS_DARK);
+        }
+        if let Some(refresh) = GetProcAddress(lib, PCSTR(136 as _)) {
+            let refresh: extern "system" fn() = std::mem::transmute(refresh);
+            refresh();
+        }
+    }
 }
 
 /// The app's icon at the size Windows wants, rather than another size stretched to it.
@@ -417,6 +449,7 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
                 return Ok(());
             }
         }
+        dark_menus();
         let instance = GetModuleHandleW(None)?;
         let class = WNDCLASSW { lpfnWndProc: Some(heard), hInstance: instance.into(), lpszClassName: w!("DefendLyrics"), hCursor: LoadCursorW(None, IDC_ARROW)?, hIcon: icon(SM_CXICON).unwrap_or_default(), ..Default::default() };
         RegisterClassW(&class);
@@ -426,7 +459,6 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
         let settings = Settings::load();
         let (main, top) = (Surface::new(settings.overlay_look.font.family(), settings.gpu)?, Surface::new("", settings.gpu)?);
         let third = Surface::with("", settings.gpu, WS_EX_APPWINDOW, WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX)?;
-        let _ = ShowWindow(third.hwnd, if quiet { SW_SHOWMINNOACTIVE } else { SW_SHOWNORMAL });
 
         let mut tray = NOTIFYICONDATAW {
             cbSize: size_of::<NOTIFYICONDATAW>() as u32,
@@ -438,9 +470,8 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
             ..Default::default()
         };
         wide("lyrisle", &mut tray.szTip);
-        if settings.tray {
-            let _ = Shell_NotifyIconW(NIM_ADD, &tray);
-        }
+        let in_tray = settings.tray && Shell_NotifyIconW(NIM_ADD, &tray).as_bool();
+        let _ = ShowWindow(third.hwnd, if !quiet { SW_SHOWNORMAL } else if in_tray { SW_HIDE } else { SW_SHOWMINNOACTIVE });
 
         let link = bridge::Shared::default();
         let tape = Arc::new(Mutex::new(Tape::default()));
@@ -499,6 +530,8 @@ pub fn run(demo: bool, quiet: bool) -> Result<()> {
             hindsight: (hindsight::running().is_some(), Instant::now()),
             dock: 0.0,
             tray,
+            in_tray,
+            clips_before: None,
             clip_state,
             placed: Placed::default(),
             demo,
@@ -1097,7 +1130,15 @@ impl App {
                 None
             }
             Event::Close => {
-                return false;
+                self.put_away();
+                None
+            }
+            // Every window hears it, so the icon can be back already
+            Event::Taskbar => {
+                let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &self.tray) };
+                self.in_tray = false;
+                self.set_tray();
+                None
             }
             Event::Clip => {
                 let text = self.clip_state.lock().unwrap().text.clone();
@@ -1199,17 +1240,33 @@ impl App {
         *self.settings.place(look) = Some(((left + w / 2.0) as i32, top as i32));
     }
 
+    /// Puts the icon by the clock, or takes it away.
+    fn set_tray(&mut self) {
+        if self.settings.tray != self.in_tray {
+            let done = unsafe { Shell_NotifyIconW(if self.settings.tray { NIM_ADD } else { NIM_DELETE }, &self.tray) }.as_bool();
+            self.in_tray = self.settings.tray && done;
+        }
+    }
+
+    /// Closes the window. The app goes on by the clock, or on the taskbar when there's no icon to open it with.
+    fn put_away(&mut self) {
+        self.set_tray();
+        let _ = unsafe { ShowWindow(self.third.hwnd, if self.in_tray { SW_HIDE } else { SW_MINIMIZE }) };
+    }
+
     fn open_prefs(&mut self) {
         unsafe {
             if IsIconic(self.third.hwnd).as_bool() {
                 let _ = ShowWindow(self.third.hwnd, SW_RESTORE);
+            } else if !IsWindowVisible(self.third.hwnd).as_bool() {
+                let _ = ShowWindow(self.third.hwnd, SW_SHOWNORMAL);
             }
             let _ = SetForegroundWindow(self.third.hwnd);
         }
     }
 
     fn draw_prefs(&mut self, dt: f32) -> bool {
-        self.prefs.open = !unsafe { IsIconic(self.third.hwnd) }.as_bool();
+        self.prefs.open = unsafe { IsWindowVisible(self.third.hwnd).as_bool() && !IsIconic(self.third.hwnd).as_bool() };
         if !self.prefs.open {
             self.third.shown = 0.0;
             return false;
@@ -1415,8 +1472,8 @@ impl App {
                 vec![
                     ("Spotify Extension", vec![row(Key::Info2, "Connection", state, Control::None)]),
                     ("App", vec![
-                        row(Key::Startup, "Start with Windows", "Waits on the taskbar until you open it.", Control::Switch(setup::starts())),
-                        set(Key::Tray, "Tray Icon", "An icon by the clock as well."),
+                        row(Key::Startup, "Start with Windows", "Waits by the clock until you open it.", Control::Switch(setup::starts())),
+                        set(Key::Tray, "Tray Icon", "Closing this window keeps lyrisle running as an icon by the clock. Without the icon it stays on the taskbar."),
                         row(Key::Hidden, "Hide Everything", "Hides the overlay and the island until this is off again.", Control::Switch(self.hidden)),
                         set(Key::Rate, "Frame Rate", "How often the lyrics are drawn."),
                         set(Key::Gpu, "Draw with the Graphics Card", "Usually less smooth while a game is using it."),
@@ -1434,7 +1491,7 @@ impl App {
                             }, Control::Button("Check Now")),
                         },
                         row(Key::ResetAll, "All Settings", "Puts every setting back, places and sizes included.", Control::Button("Reset All")),
-                        row(Key::Quit, "Quit", "Closing this window keeps it running on the taskbar.", Control::Button("Quit")),
+                        row(Key::Quit, "Quit", "Closing this window doesn't quit it.", Control::Button("Quit")),
                     ]),
                 ]
             }
@@ -1475,7 +1532,7 @@ impl App {
         let last = if self.settings.look == Look::Off { self.settings.last_look } else { self.settings.look };
         match act {
             Act::Close => {
-                let _ = unsafe { ShowWindow(self.third.hwnd, SW_MINIMIZE) };
+                self.put_away();
             }
             Act::Drag => self.grab(Thing::Settings, (0, 0)),
             Act::Choose(key, i) if options::list(&mut self.settings, key, Some(i)).is_some() => {
@@ -1514,7 +1571,7 @@ impl App {
                 Key::Startup => setup::start_with_windows(!setup::starts()),
                 Key::Tray => {
                     self.settings.tray = !self.settings.tray;
-                    let _ = unsafe { Shell_NotifyIconW(if self.settings.tray { NIM_ADD } else { NIM_DELETE }, &self.tray) };
+                    self.set_tray();
                 }
                 Key::Source(i) => {
                     let id = sources::SOURCES[i].0;
@@ -1606,8 +1663,17 @@ impl App {
     fn menu(&mut self) -> bool {
         let chosen = unsafe {
             let Ok(m) = CreatePopupMenu() else { return true };
-            for (id, text) in [(1, "Settings"), (2, if self.hidden { "Show" } else { "Hide" }), (3, "Quit")] {
-                let _ = AppendMenuW(m, MF_STRING, id, &HSTRING::from(text));
+            let s = &self.settings;
+            let items = [
+                (1, "Open lyrisle", false), (0, "", false),
+                (4, "Lyrics Overlay", s.look != Look::Off), (5, "Island", s.island), (7, "Lock the Overlay", s.locked), (2, "Hide Everything", self.hidden), (0, "", false),
+                (8, "Animated Covers", s.moving_covers), (9, "Hide Ad-libs", s.hide_adlibs), (0, "", false),
+                (10, "Lyrics in Clips", s.in_clips != InClips::Off), (11, "Only While Hindsight Is Open", s.with_hindsight), (0, "", false),
+                (6, "Start with Windows", setup::starts()), (3, "Quit", false),
+            ];
+            for (id, text, on) in items {
+                let kind = if id == 0 { MF_SEPARATOR } else if on { MF_STRING | MF_CHECKED } else { MF_STRING };
+                let _ = AppendMenuW(m, kind, id, &HSTRING::from(text));
             }
             let (x, y) = cursor();
             // Without this the menu stays open when you click elsewhere
@@ -1619,6 +1685,23 @@ impl App {
         match chosen {
             1 => self.open_prefs(),
             2 => self.hidden = !self.hidden,
+            4 => self.toggle_lyrics(),
+            5 | 7..=11 => {
+                let s = &mut self.settings;
+                match chosen {
+                    5 => s.island = !s.island,
+                    7 => s.locked = !s.locked,
+                    8 => s.moving_covers = !s.moving_covers,
+                    9 => s.hide_adlibs = !s.hide_adlibs,
+                    11 => s.with_hindsight = !s.with_hindsight,
+                    // Back to the way it was put in them before
+                    _ if s.in_clips == InClips::Off => s.in_clips = self.clips_before.unwrap_or(InClips::Clip),
+                    _ => self.clips_before = Some(std::mem::replace(&mut s.in_clips, InClips::Off)),
+                }
+                self.prefs_seen.1 = true;
+                self.save();
+            }
+            6 => setup::start_with_windows(!setup::starts()),
             3 => return false,
             _ => {}
         }
