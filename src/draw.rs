@@ -120,8 +120,6 @@ pub struct Light {
     pub to_go: f32,
     pub glow: f32,
     pub swell: bool,
-    /// Fully lit by the time its last word ends, for a line that leaves right then.
-    pub prompt: bool,
 }
 
 struct Piece {
@@ -655,7 +653,9 @@ impl Painter {
             if l.words {
                 lit = lit.max(laid.lit(units, row, t));
                 let last = &units[last.unit];
-                let (from, over) = if l.prompt { let o = 0.2f64.min((last.end - last.start) * 0.5).max(0.01); (last.end - o, o) } else { (last.end, 0.35) };
+                // All lit by the time it's sung, as the line can go right then
+                let over = 0.2f64.min((last.end - last.start) * 0.5).max(0.01);
+                let from = last.end - over;
                 if t > from {
                     lit += edge * 1.2 * ((t - from) / over).min(1.0) as f32;
                 }

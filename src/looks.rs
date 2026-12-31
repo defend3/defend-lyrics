@@ -3,7 +3,7 @@ use crate::bloom::{self, follow, Row};
 use crate::draw::{with, Laid, Light, Painter, Rect, WHITE};
 use crate::kawarp::{self, Kawarp};
 use crate::lyrics::sources::trim_feat;
-use crate::lyrics::{at, at_alone, sung_out, units, At, Join, Lyrics, Timing, Unit, EARLY};
+use crate::lyrics::{at_alone, at_list, units, At, Join, Lyrics, Timing, Unit, EARLY};
 use crate::lyrics::sources::main_artist;
 use crate::theme::Theme;
 use crate::settings::{Align, Fit, OpenFit, Words, Fill, Info, IslandLook, IslandStyle, Motion, OverlayLook, Previous, Shows};
@@ -296,7 +296,7 @@ impl List {
             let length = s.now.map_or(0.0, |n| n.song.duration).max(1.0);
             At::Line(if look.auto_scroll { (s.time / length * l.lines.len() as f64) as usize } else { 0 })
         } else {
-            if st.single { at_alone(&l.lines, s.time) } else { sung_out(at(&l.lines, s.time + look.lead as f64), s.time) }
+            if st.single { at_alone(&l.lines, s.time) } else { at_list(&l.lines, s.time, look.lead as f64) }
         };
         let last = self.rows.len().saturating_sub(1);
         let (active, on, pause) = match place {
@@ -372,11 +372,15 @@ impl List {
             }
             // The other voice of a duet may still be singing
             let sung = i < active && look.overlap && !st.single && st.ahead > 0 && !plain && s.time < l.lines[i].end;
+            // The next line can begin before this one is done
+            let sung = sung || i > active && !st.single && !plain && l.lines[i].start <= s.time && s.time < l.lines[i].end;
             let ahead = i.saturating_sub(active) + usize::from(pause.is_some());
             let goal = if plain {
                 if i >= from { 0.92 } else { 0.0 }
             } else if i < active {
                 if sung { 1.0 } else if browsing || keep { 0.45 } else { 0.0 }
+            } else if sung {
+                1.0
             } else if ahead == 0 {
                 if on || waiting || browsing { 1.0 } else if over { 0.45 } else { 0.0 }
             } else if ahead <= st.ahead {
@@ -434,7 +438,6 @@ impl List {
                 to_go: e.row.to_go(),
                 glow: if simple { 0.0 } else { look.glow },
                 swell: look.swell && !simple,
-                prompt: st.single,
                 window: (st.single && laid.width > st.area.w).then_some((st.area.x, st.area.w)),
             };
             p.lyric(laid, &e.units, x, st.area.y + y, &light);

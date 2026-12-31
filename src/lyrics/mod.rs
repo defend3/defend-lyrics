@@ -374,6 +374,19 @@ pub fn sung_out(place: At, t: f64) -> At {
     }
 }
 
+/// `at` for a list of lines, which moves on `lead` seconds before a line is sung. It never leaves one
+/// that's still being sung, though: with lines that overlap the first keeps its place until it's done,
+/// unless the one after the next has begun. The same as in Spicy Lyrics.
+pub fn at_list(lines: &[Line], t: f64, lead: f64) -> At {
+    let place = sung_out(at(lines, t + lead), t);
+    let (At::Line(i) | At::After(i)) = place else { return place };
+    let sung_now = |j: &usize| lines[*j].start <= t && t < lines[*j].end;
+    let near = i.saturating_sub(8)..(i + 1).min(lines.len());
+    let (Some(first), Some(last)) = (near.clone().find(sung_now), near.rev().find(sung_now)) else { return place };
+    let brief = lines.get(first + 2).is_none_or(|l| lines[first].end <= l.start);
+    if brief || last - first < 2 { At::Line(first) } else { At::Line(last) }
+}
+
 /// `at` for showing one line at a time: the next one waits until the current one has been sung.
 pub fn at_alone(lines: &[Line], t: f64) -> At {
     let place = sung_out(at(lines, t + EARLY), t);
@@ -428,6 +441,21 @@ mod tests {
         assert_eq!(at_alone(&l, 14.3), At::Line(1));
         assert_eq!(at_alone(&l, 14.5), At::Break { next: 2, start: 14.4, end: 29.5 });
         assert_eq!(at_alone(&l, 29.3), At::After(2));
+    }
+
+    #[test]
+    fn a_list_stays_until_a_line_is_sung() {
+        let l = |start, end| whole_line("words", start, end);
+        let shown = |lines: &[Line], t| match at_list(lines, t, 0.35) { At::Line(i) | At::After(i) => i, _ => 99 };
+        // Right after each other, then with a pause: it moves on early only once the line is done
+        let lines = [l(1.0, 3.0), l(3.0, 5.0), l(6.0, 8.0)];
+        assert_eq!([2.7, 2.99, 3.0, 4.99, 5.3, 5.7].map(|t| shown(&lines, t)), [0, 0, 1, 1, 1, 2]);
+        // Overlapping
+        let lines = [l(1.0, 4.0), l(3.0, 6.0), l(6.5, 8.0)];
+        assert_eq!([2.9, 3.5, 3.99, 4.0].map(|t| shown(&lines, t)), [0, 0, 0, 1]);
+        // One that's held through the next two gives way
+        let lines = [l(1.0, 9.0), l(3.0, 5.0), l(5.0, 7.0), l(7.0, 8.0)];
+        assert_eq!([4.0, 5.5].map(|t| shown(&lines, t)), [0, 2]);
     }
 
     #[test]

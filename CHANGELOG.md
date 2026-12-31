@@ -2,6 +2,10 @@
 
 The app's versions. The Spicetify extension has its own, and is at 1.4.0.
 
+## 2.6.3
+- The overlay stays on a line until it's been sung and is fully lit, like in Spicy Lyrics. It moved on a third of a second early
+- When two lines overlap, both light up, and it stays on the first until that's done
+
 ## 2.6.2
 - Clips with lyrics have a steady frame rate: when Hindsight skipped a picture while recording, the one before it is repeated
 - Some clips didn't get their lyrics when the video ended a moment before the sound. They do now
